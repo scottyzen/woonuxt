@@ -15,7 +15,6 @@
     "generate": "nuxt generate",
     "pregenerate": "npm run graphql:codegen",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare",
     "serve": "npm run generate && npx serve .output/public -l 8080",
     "typecheck": "nuxi typecheck",
     "pretypecheck": "npm run graphql:codegen",
