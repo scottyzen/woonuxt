@@ -8,6 +8,8 @@ WooNuxt is a modern, fast, and SEO-friendly front-end for WooCommerce. Built on 
 
 The primary live demo is [demo.woonuxt.com](https://demo.woonuxt.com/).
 
+Need help getting WooNuxt running for a client store? [See setup and launch services](https://woonuxt.com/launch).
+
 | Other live examples | URL                            |
 | ------------------- | ------------------------------ |
 | Vercel              | https://woonuxt-v3.vercel.app/ |
