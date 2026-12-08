@@ -1,10 +1,26 @@
 <script setup lang="ts">
-import type { Appearance, Stripe, StripeElements, StripePaymentElement } from '@stripe/stripe-js';
+import type { Appearance, Stripe, StripeElements } from '@stripe/stripe-js';
 
-const props = defineProps<{ stripe: Stripe; clientSecret: string }>();
-const emit = defineEmits<{ updateElement: [element: StripeElements | null, clientSecret: string] }>();
-let paymentElement: StripePaymentElement | undefined;
-const clientSecret = props.clientSecret;
+const props = defineProps<{
+  stripe: Stripe;
+  clientSecret?: string | null;
+  customerId?: string | null;
+  amount?: number | null;
+  currency?: string | null;
+  saveForFuture?: boolean;
+}>();
+const emit = defineEmits(['updateElement']);
+let elements: StripeElements | null = null;
+let paymentElement: any = null;
+let elementsMode: 'intent' | 'deferred' | null = null;
+
+const normalizedCurrency = computed(() => (props.currency || '').toLowerCase());
+const normalizedAmount = computed(() => (typeof props.amount === 'number' ? Math.max(0, props.amount) : null));
+const normalizedSetupFutureUsage = computed<'off_session' | null>(() => (props.saveForFuture ? 'off_session' : null));
+
+/** Deferred mode has no customer association. If a customerId is set, wait for
+ * a clientSecret (intent mode) instead. */
+const canCreateDeferred = computed(() => !props.clientSecret && !props.customerId && !!normalizedCurrency.value && (normalizedAmount.value ?? 0) > 0);
 
 const resolveRootCssVariable = (name: string, fallback: string): string => {
   if (!import.meta.client) return fallback;
@@ -52,8 +68,38 @@ const stripeAppearance = computed<Appearance>(() => {
   };
 });
 
-onMounted(() => {
-  const elements = props.stripe.elements({ clientSecret, appearance: stripeAppearance.value });
+const resetStripeElements = () => {
+  if (paymentElement) {
+    paymentElement.unmount();
+  }
+  paymentElement = null;
+  elements = null;
+  elementsMode = null;
+  emit('updateElement', null, props.clientSecret ?? null);
+};
+
+const createStripeElements = async () => {
+  resetStripeElements();
+
+  if (props.clientSecret) {
+    const elementsOptions: any = {
+      clientSecret: props.clientSecret,
+      appearance: stripeAppearance.value,
+    };
+    elements = props.stripe.elements(elementsOptions);
+    elementsMode = 'intent';
+  } else {
+    if (!canCreateDeferred.value) return;
+    elements = props.stripe.elements({
+      mode: 'payment',
+      currency: normalizedCurrency.value,
+      amount: normalizedAmount.value ?? 0,
+      setupFutureUsage: normalizedSetupFutureUsage.value,
+      appearance: stripeAppearance.value,
+    });
+    elementsMode = 'deferred';
+  }
+
   paymentElement = elements.create('payment', {
     layout: 'tabs',
     paymentMethodOrder: ['card', 'apple_pay', 'google_pay', 'paypal'],
@@ -71,12 +117,49 @@ onMounted(() => {
     },
   });
   paymentElement.mount('#payment-element');
-  emit('updateElement', elements, clientSecret);
+
+  if (elements) emit('updateElement', elements, props.clientSecret ?? null);
+};
+
+watch(
+  () => props.clientSecret,
+  () => {
+    if (!props.clientSecret && !canCreateDeferred.value) {
+      resetStripeElements();
+      return;
+    }
+    createStripeElements();
+  },
+);
+
+watch([normalizedAmount, normalizedCurrency, normalizedSetupFutureUsage], async ([amount, currency, setupFutureUsage]) => {
+  if (!elements || elementsMode !== 'deferred') return;
+  if (!amount || !currency) return;
+
+  try {
+    await elements.update({
+      mode: 'payment',
+      amount,
+      currency,
+      setupFutureUsage,
+      appearance: stripeAppearance.value,
+    });
+  } catch (error) {
+    console.error('Failed to update Stripe elements:', error);
+  }
+});
+
+watch(canCreateDeferred, (canCreate) => {
+  if (!canCreate || elements) return;
+  createStripeElements();
+});
+
+onMounted(() => {
+  createStripeElements();
 });
 
 onUnmounted(() => {
-  paymentElement?.destroy();
-  emit('updateElement', null, clientSecret);
+  resetStripeElements();
 });
 </script>
 
