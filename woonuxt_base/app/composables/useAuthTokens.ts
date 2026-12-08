@@ -7,7 +7,7 @@ const LEGACY_GQL_TOKEN_COOKIE = 'gql:default';
 const REFRESH_BUFFER_SECONDS = 60;
 const REFRESH_REQUEST_TIMEOUT_MS = 5000;
 
-let refreshInFlight: Promise<boolean> | null = null;
+const authTokenRefreshes = new WeakMap<object, { revision: number; promise: Promise<boolean> }>();
 
 const parseJwtExpiry = (token?: string | null): number => {
   if (!token) return 0;
@@ -28,6 +28,7 @@ export const useAuthTokens = () => {
   const nuxtApp = useNuxtApp();
   const { getDomain, getSessionCookieOptions } = useHelpers();
   const runtimeConfig = useRuntimeConfig();
+  const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const authToken = useState<string | null>('authToken', () => null);
   const authTokenCookie = useCookie<string | null>(AUTH_TOKEN_COOKIE, getSessionCookieOptions());
   const refreshToken = useCookie<string | null>(REFRESH_TOKEN_COOKIE, getSessionCookieOptions());
@@ -64,22 +65,22 @@ export const useAuthTokens = () => {
   };
 
   const clearAuthSession = (): void => {
+    sessionRevision.value += 1;
     clearActiveAuthToken();
     refreshToken.value = null;
   };
 
   const setAuthSessionFromLogin = (payload?: LoginSession | null): void => {
     if (!payload?.authToken) return;
+    sessionRevision.value += 1;
     refreshToken.value = payload.refreshToken ?? null;
     setActiveAuthToken(payload.authToken);
   };
 
-  const requestRefreshedAuthToken = async (): Promise<string | null> => {
-    if (!refreshToken.value) return null;
-
+  const requestRefreshedAuthToken = async (refreshTokenValue: string): Promise<string | null> => {
     const defaultClient = runtimeConfig.public?.['graphql-client']?.clients?.default;
     const endpoint = typeof defaultClient === 'string' ? defaultClient : defaultClient?.host;
-    if (!endpoint) return null;
+    if (!endpoint) throw new Error('GraphQL endpoint is not configured.');
 
     const wooSession = import.meta.client
       ? useCookie<string | null>(WOO_SESSION_KEY, getSessionCookieOptions(getDomain(window.location.href))).value ||
@@ -88,53 +89,59 @@ export const useAuthTokens = () => {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REFRESH_REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        mode: 'cors',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/graphql-response+json, application/json',
+          ...(wooSession ? { [WOO_SESSION_KEY]: `Session ${wooSession}` } : {}),
+        },
+        body: JSON.stringify({
+          query: `mutation refreshToken($token: String!) {
+            refreshToken(input: { refreshToken: $token }) {
+              authToken
+              success
+            }
+          }`,
+          variables: { token: refreshTokenValue },
+          operationName: 'refreshToken',
+        }),
+      });
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      credentials: 'include',
-      mode: 'cors',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/graphql-response+json, application/json',
-        ...(wooSession ? { [WOO_SESSION_KEY]: `Session ${wooSession}` } : {}),
-      },
-      body: JSON.stringify({
-        query: `mutation refreshToken($token: String!) {
-          refreshToken(input: { refreshToken: $token }) {
-            authToken
-            success
-          }
-        }`,
-        variables: { token: refreshToken.value },
-        operationName: 'refreshToken',
-      }),
-    }).finally(() => clearTimeout(timeout));
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) return null;
+        throw new Error(`Refresh token request failed with status ${response.status}`);
+      }
 
-    if (!response.ok) {
-      if (response.status >= 500) throw new Error('Refresh token request failed');
-      return null;
+      const body = await response.json();
+      const result = body?.data?.refreshToken;
+      if (result?.success === false) return null;
+      if (result?.success === true && typeof result.authToken === 'string') return result.authToken;
+      throw new Error('Refresh token response was malformed');
+    } finally {
+      clearTimeout(timeout);
     }
-
-    const body = await response.json().catch(() => null);
-    if (body?.data?.refreshToken?.success && body.data.refreshToken.authToken) {
-      return body.data.refreshToken.authToken;
-    }
-
-    return null;
   };
 
   const refreshAuthToken = async (force = false): Promise<boolean> => {
-    if (refreshInFlight) return refreshInFlight;
+    const revision = sessionRevision.value;
+    const refreshInFlight = authTokenRefreshes.get(nuxtApp);
+    if (refreshInFlight?.revision === revision) return refreshInFlight.promise;
     if (!refreshToken.value) {
       if (!liveToken()) clearActiveAuthToken();
       return false;
     }
     if (!force && reusableToken()) return true;
 
-    refreshInFlight = (async () => {
+    const refreshTokenAtStart = refreshToken.value;
+    const operation = (async () => {
       try {
-        const token = await requestRefreshedAuthToken();
+        const token = await requestRefreshedAuthToken(refreshTokenAtStart);
+        if (sessionRevision.value !== revision || refreshToken.value !== refreshTokenAtStart) return false;
         if (!token) {
           if (!liveToken()) clearAuthSession();
           return false;
@@ -143,14 +150,16 @@ export const useAuthTokens = () => {
         setActiveAuthToken(token);
         return true;
       } catch {
+        if (sessionRevision.value !== revision || refreshToken.value !== refreshTokenAtStart) return false;
         if (!liveToken()) clearActiveAuthToken();
         return false;
       } finally {
-        refreshInFlight = null;
+        if (authTokenRefreshes.get(nuxtApp)?.revision === revision) authTokenRefreshes.delete(nuxtApp);
       }
     })();
 
-    return refreshInFlight;
+    authTokenRefreshes.set(nuxtApp, { revision, promise: operation });
+    return operation;
   };
 
   const getAuthTokenForRequest = async (): Promise<string | null> => {
