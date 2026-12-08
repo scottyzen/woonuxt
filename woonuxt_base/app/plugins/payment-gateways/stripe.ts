@@ -35,19 +35,6 @@ const STRIPE_META_KEYS = new Set([
   '_stripe_intent_id',
 ]);
 
-const resolveStripeAmount = (rawTotal: string | number | null | undefined, currency: string): number => {
-  const parsed = Number.parseFloat(String(rawTotal ?? '0'));
-  if (!Number.isFinite(parsed)) return 0;
-
-  const fractionDigits =
-    new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currency.toUpperCase(),
-    }).resolvedOptions().maximumFractionDigits ?? 2;
-
-  return Math.round(parsed * 10 ** fractionDigits);
-};
-
 const normalizedCardBrand = (cardType?: string | null): string => {
   const brand = cardType?.toLowerCase().replace(/[\s_-]/g, '') || '';
   if (brand.includes('visa')) return 'visa';
@@ -62,7 +49,7 @@ const cardBrandIcon = (cardType?: string | null): string | null => {
 
 export default defineNuxtPlugin(() => {
   const { registerGateway } = usePaymentGateways();
-  const { cart, paymentGateways } = useCart();
+  const { cart, paymentGateways, isCartMutating } = useCart();
   const { customer, viewer } = useAuth();
   const { orderInput, checkoutError, resolvePaymentMethodId } = useCheckout();
   const runtimeConfig = useRuntimeConfig();
@@ -74,8 +61,8 @@ export default defineNuxtPlugin(() => {
   const elements = useState<StripeElements | null>('stripeElements', () => null);
   const savePaymentMethod = useState<boolean>('stripeSavePaymentMethod', () => false);
   const selectedSavedToken = useState<SavedPaymentMethod | null>('stripeSelectedSavedToken', () => null);
-  const stripeClientSecret = useState<string | null>('stripeClientSecret', () => null);
-  const stripeClientSecretSaveForFuture = useState<boolean | null>('stripeClientSecretSaveForFuture', () => null);
+  const stripeIntent = shallowRef<{ clientSecret: string; rawTotal: number; amount: number; currency: string } | null>(null);
+  let stripeIntentRequest = 0;
   let stripeLoader: Promise<Stripe | null> | null = null;
 
   const viewerAsCheckoutViewer = computed<CheckoutViewer | null>(() => viewer.value as CheckoutViewer | null);
@@ -84,26 +71,35 @@ export default defineNuxtPlugin(() => {
   const isCreatingAccountAtCheckout = computed<boolean>(() => !viewer.value && !!orderInput.value.createAccount);
   const canSavePaymentMethod = computed<boolean>(() => !!viewer.value || isCreatingAccountAtCheckout.value);
   const stripeGateway = computed(() => paymentGateways.value?.nodes.find((gateway) => gateway.id === 'stripe') ?? null);
-  const stripeCurrency = computed(() => (runtimeConfig.public?.CURRENCY_CODE || 'USD').toLowerCase());
-  const stripeAmount = computed(() => resolveStripeAmount(cart.value?.rawTotal ?? '0', stripeCurrency.value));
+  const stripeCurrency = computed(() => (runtimeConfig.public?.CURRENCY_CODE || '').toLowerCase());
+  const cartTotal = computed(() => Number(cart.value?.rawTotal ?? 0));
   const selectedPaymentMethodId = computed<string>(() => resolvePaymentMethodId(orderInput.value.paymentMethod));
   const isCheckoutRoute = computed<boolean>(() => route.path === '/checkout' || route.path === '/checkout/');
   const isStripeSelected = computed<boolean>(() => selectedPaymentMethodId.value === 'stripe');
+  const saveForFuture = computed(() => canSavePaymentMethod.value && savePaymentMethod.value);
+  const cartChangedMessage = 'Your cart changed. Review the total before paying.';
+  const matchesCart = (total: number, currency?: string | null) =>
+    !isCartMutating.value &&
+    Number.isFinite(total) &&
+    total > 0 &&
+    total === cartTotal.value &&
+    !!currency &&
+    (!stripeCurrency.value || currency.toLowerCase() === stripeCurrency.value);
+  const readyIntent = computed(() => {
+    const intent = stripeIntent.value;
+    return isCheckoutRoute.value && isStripeSelected.value && !selectedSavedToken.value && intent && matchesCart(intent.rawTotal, intent.currency)
+      ? intent
+      : null;
+  });
   const isStripeCheckoutDisabled = computed<boolean>(() => {
     if (!isStripeSelected.value) return false;
-    if (!stripe.value) return true;
+    if (!stripe.value || isCartMutating.value || !(cartTotal.value > 0)) return true;
     if (selectedSavedToken.value) return false;
-    return !elements.value;
+    return !elements.value || !readyIntent.value;
   });
 
   const clearStripeElements = (): void => {
     elements.value = null;
-  };
-
-  const clearStripePaymentIntent = (): void => {
-    clearStripeElements();
-    stripeClientSecret.value = null;
-    stripeClientSecretSaveForFuture.value = null;
   };
 
   const ensureStripeLoaded = async (): Promise<Stripe | null> => {
@@ -135,37 +131,34 @@ export default defineNuxtPlugin(() => {
     orderInput.value.metaData = orderInput.value.metaData.filter((entry: { key: string }) => !STRIPE_META_KEYS.has(entry.key));
   };
 
-  const createPaymentIntentVariables = (
-    overrides: Omit<GetStripePaymentIntentQueryVariables, 'stripePaymentMethod'> = {},
-  ): GetStripePaymentIntentQueryVariables => ({
-    stripePaymentMethod: StripePaymentMethodEnum.Payment,
-    ...overrides,
-  });
+  const paymentLoadMessage = 'Payment details could not load. Select Credit / Debit Card to try again.';
+  const fetchStripeIntent = async (customerId?: string, saveForFuture = false) => {
+    const vars: GetStripePaymentIntentQueryVariables = { stripePaymentMethod: StripePaymentMethodEnum.Payment, customerId, saveForFuture };
+    // These are two views of the same server cart. Only WooCommerce converts the charge amount.
+    const { cart: serverCart, stripePaymentIntent } = await gql.getStripePaymentIntent(vars);
+    const { clientSecret, currency, amount, error } = stripePaymentIntent ?? {};
+    if (error || !clientSecret || !currency || !amount || amount <= 0) throw new Error(error || paymentLoadMessage);
+    return { clientSecret, currency, amount, rawTotal: Number(serverCart?.rawTotal) };
+  };
 
-  const initStripePaymentIntent = async (saveForFuture = false) => {
-    if (!isCheckoutRoute.value || !isStripeSelected.value || selectedSavedToken.value) return;
-    if (!(await ensureStripeLoaded())) return;
-
-    const customerId = stripeCustomerId.value;
+  const initStripePaymentIntent = async () => {
+    const request = ++stripeIntentRequest;
+    stripeIntent.value = null;
+    clearStripeElements();
+    if (checkoutError.value === paymentLoadMessage || checkoutError.value === cartChangedMessage) checkoutError.value = null;
+    if (!isCheckoutRoute.value || !isStripeSelected.value || selectedSavedToken.value || isCartMutating.value || !(cartTotal.value > 0)) return;
 
     try {
-      const vars = createPaymentIntentVariables({ saveForFuture });
-      if (customerId) vars.customerId = customerId;
-
-      const { stripePaymentIntent } = await gql.getStripePaymentIntent(vars);
-
-      if (stripePaymentIntent?.error) {
-        console.warn('[Stripe] PaymentIntent init error:', stripePaymentIntent.error);
-        return;
-      }
-      if (stripePaymentIntent?.clientSecret) {
-        stripeClientSecret.value = stripePaymentIntent.clientSecret;
-        stripeClientSecretSaveForFuture.value = saveForFuture;
-      } else {
-        console.warn('[Stripe] No clientSecret in response');
-      }
-    } catch (err) {
-      console.error('[Stripe] Failed to init PaymentIntent:', err);
+      if (!(await ensureStripeLoaded()) || request !== stripeIntentRequest) return;
+      const intent = await fetchStripeIntent(stripeCustomerId.value || undefined, saveForFuture.value);
+      if (request !== stripeIntentRequest || isCartMutating.value) return;
+      if (!matchesCart(intent.rawTotal, intent.currency)) throw new Error(cartChangedMessage);
+      clearStripeElements();
+      stripeIntent.value = intent;
+    } catch (error) {
+      if (request !== stripeIntentRequest || isCartMutating.value) return;
+      checkoutError.value = error instanceof Error && error.message === cartChangedMessage ? cartChangedMessage : paymentLoadMessage;
+      console.error('[Stripe] Failed to init PaymentIntent:', error);
     }
   };
 
@@ -190,20 +183,21 @@ export default defineNuxtPlugin(() => {
     const stripeClient = await ensureStripeLoaded();
     if (!stripeClient || !selectedSavedToken.value) return false;
 
-    const tokenCustomerId = selectedSavedToken.value.customerId || undefined;
+    const method = selectedSavedToken.value;
+    const tokenCustomerId = method.customerId || undefined;
     if (!tokenCustomerId) {
       throw new Error('Saved payment method is missing its Stripe customer ID.');
     }
 
-    const { stripePaymentIntent } = await gql.getStripePaymentIntent(createPaymentIntentVariables({ customerId: tokenCustomerId, saveForFuture: false }));
-    if (stripePaymentIntent?.error) throw new Error(stripePaymentIntent.error);
-    const clientSecret = stripePaymentIntent?.clientSecret ?? null;
-    if (!clientSecret) throw new Error('Payment intent not available. Please refresh and try again.');
+    const intent = await fetchStripeIntent(tokenCustomerId);
+    if (!isCheckoutRoute.value || !isStripeSelected.value || selectedSavedToken.value !== method || !matchesCart(intent.rawTotal, intent.currency)) {
+      throw new Error(cartChangedMessage);
+    }
 
     const { error, paymentIntent } = await stripeClient.confirmPayment({
-      clientSecret,
+      clientSecret: intent.clientSecret,
       confirmParams: {
-        payment_method: selectedSavedToken.value.token,
+        payment_method: method.token,
         return_url: `${window.location.origin}/checkout/order-received`,
       },
       redirect: 'if_required',
@@ -216,45 +210,24 @@ export default defineNuxtPlugin(() => {
   const confirmNewPaymentMethod = async (): Promise<boolean> => {
     const stripeClient = await ensureStripeLoaded();
     if (!stripeClient) throw new Error('Stripe is not available. Please refresh and try again.');
-    if (!elements.value) throw new Error('Your payment details are still loading. Please wait a moment and try again.');
+    const paymentElements = elements.value;
+    const intent = readyIntent.value;
+    if (!paymentElements || !intent) throw new Error(cartChangedMessage);
 
-    const saveForFuture = canSavePaymentMethod.value && savePaymentMethod.value;
-    if (stripeClientSecret.value && stripeClientSecretSaveForFuture.value !== saveForFuture) {
-      clearStripePaymentIntent();
-      await initStripePaymentIntent(saveForFuture);
-      throw new Error('Your payment details are still loading. Please wait a moment and try again.');
+    const { error: submitError } = await paymentElements.submit();
+    if (readyIntent.value !== intent || elements.value !== paymentElements) {
+      throw new Error(cartChangedMessage);
     }
-
-    const { error: submitError } = await elements.value.submit();
     if (submitError) {
       console.error('Form validation failed:', submitError);
       throw new Error(submitError.message);
     }
 
-    let clientSecret = stripeClientSecret.value;
-    if (!clientSecret) {
-      const { stripePaymentIntent } = await gql.getStripePaymentIntent(
-        createPaymentIntentVariables({
-          customerId: stripeCustomerId.value || undefined,
-          saveForFuture,
-        }),
-      );
-
-      if (stripePaymentIntent?.error) {
-        checkoutError.value = stripePaymentIntent.error;
-        throw new Error(stripePaymentIntent.error);
-      }
-
-      clientSecret = stripePaymentIntent?.clientSecret ?? null;
-    }
-
-    if (!clientSecret) throw new Error('Payment intent not available. Please refresh and try again.');
-
     checkoutError.value = null;
 
     const { error, paymentIntent } = await stripeClient.confirmPayment({
-      elements: elements.value,
-      clientSecret,
+      elements: paymentElements,
+      clientSecret: intent.clientSecret,
       confirmParams: {
         return_url: `${window.location.origin}/checkout/order-received`,
         payment_method_data: {
@@ -315,8 +288,11 @@ export default defineNuxtPlugin(() => {
   };
 
   const selectNewPaymentMethod = (): void => {
-    clearStripeElements();
-    selectedSavedToken.value = null;
+    if (selectedSavedToken.value) {
+      selectedSavedToken.value = null;
+    } else if (!stripeIntent.value && checkoutError.value) {
+      void initStripePaymentIntent();
+    }
   };
 
   const getStripePaymentOptions = (gateway: PaymentGateway): PaymentGatewayOption[] => [
@@ -355,18 +331,6 @@ export default defineNuxtPlugin(() => {
     { immediate: true },
   );
 
-  watch(selectedSavedToken, async (token, previousToken) => {
-    if (token) {
-      clearStripeElements();
-      activateStripeGateway();
-      return;
-    }
-
-    if (previousToken && !stripeClientSecret.value) {
-      await initStripePaymentIntent(canSavePaymentMethod.value && savePaymentMethod.value);
-    }
-  });
-
   watch(
     [stripeGateway, isCheckoutRoute],
     ([gateway, onCheckout]) => {
@@ -385,21 +349,14 @@ export default defineNuxtPlugin(() => {
     { immediate: true },
   );
 
-  watch(savePaymentMethod, async (saveForFuture) => {
-    if (!isCheckoutRoute.value || !isStripeSelected.value || selectedSavedToken.value) return;
-    if (!stripeClientSecret.value || stripeClientSecretSaveForFuture.value === saveForFuture) return;
+  watch(
+    [isCheckoutRoute, isStripeSelected, selectedSavedToken, cartTotal, stripeCurrency, stripeCustomerId, saveForFuture],
+    () => void initStripePaymentIntent(),
+    { immediate: true },
+  );
 
-    clearStripePaymentIntent();
-    await initStripePaymentIntent(saveForFuture);
-  });
-
-  watch(stripeCustomerId, (newId, oldId) => {
-    if (!isCheckoutRoute.value || !isStripeSelected.value) return;
-    if (selectedSavedToken.value) return;
-    if (newId && newId !== oldId) {
-      clearStripePaymentIntent();
-      void initStripePaymentIntent(canSavePaymentMethod.value && savePaymentMethod.value);
-    }
+  watch(isCartMutating, (mutating) => {
+    if (!mutating && !stripeIntent.value) void initStripePaymentIntent();
   });
 
   const stripeGatewayPlugin: PaymentGatewayPlugin = {
@@ -410,9 +367,6 @@ export default defineNuxtPlugin(() => {
     getPaymentOptions: getStripePaymentOptions,
     onSelect: async () => {
       await ensureStripeLoaded();
-      if (!selectedSavedToken.value && !stripeClientSecret.value) {
-        await initStripePaymentIntent(canSavePaymentMethod.value && savePaymentMethod.value);
-      }
     },
     onDeselect: () => {
       selectedSavedToken.value = null;
@@ -431,17 +385,17 @@ export default defineNuxtPlugin(() => {
     },
     getComponentProps: () => ({
       stripe: stripe.value,
-      clientSecret: stripeClientSecret.value,
+      clientSecret: stripeIntent.value?.clientSecret ?? null,
       customerId: stripeCustomerId.value,
-      amount: stripeAmount.value,
-      currency: stripeCurrency.value,
+      amount: stripeIntent.value?.amount,
+      currency: stripeIntent.value?.currency || stripeCurrency.value,
       canSavePaymentMethod: canSavePaymentMethod.value,
       savePaymentMethod: savePaymentMethod.value,
       shouldShowStripeElement: isStripeSelected.value && !selectedSavedToken.value,
     }),
     getComponentEvents: () => ({
-      updateElement: (element: unknown) => {
-        elements.value = element as StripeElements | null;
+      updateElement: (element: unknown, clientSecret: unknown) => {
+        if (clientSecret === (stripeIntent.value?.clientSecret ?? null)) elements.value = element as StripeElements | null;
       },
       updateSavePaymentMethod: (value: unknown) => {
         savePaymentMethod.value = !!value;

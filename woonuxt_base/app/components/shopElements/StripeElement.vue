@@ -75,7 +75,7 @@ const resetStripeElements = () => {
   paymentElement = null;
   elements = null;
   elementsMode = null;
-  emit('updateElement', null);
+  emit('updateElement', null, props.clientSecret ?? null);
 };
 
 const createStripeElements = async () => {
@@ -118,7 +118,7 @@ const createStripeElements = async () => {
   });
   paymentElement.mount('#payment-element');
 
-  if (elements) emit('updateElement', elements);
+  if (elements) emit('updateElement', elements, props.clientSecret ?? null);
 };
 
 watch(

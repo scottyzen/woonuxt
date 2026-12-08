@@ -13,7 +13,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  updateElement: [element: unknown];
+  updateElement: [element: unknown, clientSecret: string | null];
   updateSavePaymentMethod: [value: boolean];
 }>();
 
@@ -35,7 +35,7 @@ const saveForFuture = computed({
       :amount="amount"
       :currency="currency"
       :save-for-future="canSavePaymentMethod && saveForFuture"
-      @update-element="(element) => emit('updateElement', element)" />
+      @update-element="(element, secret) => emit('updateElement', element, secret)" />
 
     <div v-if="shouldShowSavePaymentMethod" class="mt-3 flex items-start gap-2">
       <input
