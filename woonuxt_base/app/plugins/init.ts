@@ -6,6 +6,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const { clearAllCookies, getDomain, getErrorContext, getSessionCookieOptions } = useHelpers();
   const { clearActiveAuthToken, refreshAuthToken } = useAuthTokens();
   const { refreshCart, refreshCartSummary } = useCart();
+  const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const sessionToken = useCookie(WOO_SESSION_KEY, getSessionCookieOptions(getDomain(window.location.href)));
   const fallbackSessionToken = useCookie(WOO_SESSION_KEY, getSessionCookieOptions());
   const wooSessionToken = sessionToken.value || fallbackSessionToken.value;
@@ -48,7 +49,9 @@ export default defineNuxtPlugin((nuxtApp) => {
       // refreshCart, etc.) after several `await`s, where the ambient Nuxt instance can otherwise be
       // lost on the client. See NUXT_E1001.
       void nuxtApp.runWithContext(async () => {
+        const revision = sessionRevision.value;
         const refreshed = await refreshAuthToken(true);
+        if (revision !== sessionRevision.value) return;
         if (refreshed) {
           await refreshCart();
           return;
@@ -70,20 +73,19 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   registerAuthErrorHandler();
 
-  const { authStatus, initializeAuth } = useAuth();
+  const { initializeAuth } = useAuth();
   const authToken = useCookie('auth-token', getSessionCookieOptions());
   const refreshToken = useCookie('auth-refresh-token', getSessionCookieOptions());
   if (authToken.value || refreshToken.value) {
-    void initializeAuth();
-  } else if (authStatus.value === 'idle') {
-    authStatus.value = 'anonymous';
+    void initializeAuth(true);
   }
 
   async function initFullCart(): Promise<void> {
+    const revision = sessionRevision.value;
     const success: boolean = await refreshCart();
 
     // If cart refresh failed, clear the Woo session header and retry once
-    if (!success) {
+    if (!success && revision === sessionRevision.value) {
       // Wrapped with runWithContext: useGqlHeaders is called after an `await`, where the ambient Nuxt
       // instance can otherwise be lost on the client. See NUXT_E1001.
       nuxtApp.runWithContext(() => useGqlHeaders({ [WOO_SESSION_KEY]: '' }));

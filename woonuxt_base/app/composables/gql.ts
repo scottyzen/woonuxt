@@ -177,6 +177,7 @@ const createSessionAwareFetch = (headerState: Ref<GqlHeaders>): typeof fetch => 
 export const useWooGraphQL = (): Sdk => {
   const { getAuthTokenForRequest } = useAuthTokens();
   const headerState = useGqlHeaderState();
+  const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const clientConfig = getRuntimeClientConfig();
   const baseHeaders = getBaseHeaders();
   const client = new GraphQLClient(getGraphQLEndpoint(), {
@@ -187,6 +188,7 @@ export const useWooGraphQL = (): Sdk => {
   });
 
   const wrapper: SdkFunctionWrapper = async (action, _operationName, _operationType, _variables) => {
+    const revision = sessionRevision.value;
     try {
       return await action(
         await getRequestHeaders({
@@ -197,7 +199,7 @@ export const useWooGraphQL = (): Sdk => {
       );
     } catch (error) {
       const normalizedError = normalizeGqlError(error);
-      notifyGqlError(normalizedError);
+      if (revision === sessionRevision.value) notifyGqlError(normalizedError);
       throw normalizedError;
     }
   };

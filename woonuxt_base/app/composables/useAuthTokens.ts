@@ -7,20 +7,7 @@ const LEGACY_GQL_TOKEN_COOKIE = 'gql:default';
 const REFRESH_BUFFER_SECONDS = 60;
 const REFRESH_REQUEST_TIMEOUT_MS = 5000;
 
-type AuthTokenRuntime = {
-  refreshes: Map<number, Promise<boolean>>;
-};
-
-const authTokenRuntimeByApp = new WeakMap<object, AuthTokenRuntime>();
-
-const getAuthTokenRuntime = (nuxtApp: object): AuthTokenRuntime => {
-  let runtime = authTokenRuntimeByApp.get(nuxtApp);
-  if (!runtime) {
-    runtime = { refreshes: new Map() };
-    authTokenRuntimeByApp.set(nuxtApp, runtime);
-  }
-  return runtime;
-};
+const authTokenRefreshes = new WeakMap<object, { revision: number; promise: Promise<boolean> }>();
 
 const parseJwtExpiry = (token?: string | null): number => {
   if (!token) return 0;
@@ -39,7 +26,6 @@ const parseJwtExpiry = (token?: string | null): number => {
 
 export const useAuthTokens = () => {
   const nuxtApp = useNuxtApp();
-  const runtime = getAuthTokenRuntime(nuxtApp);
   const { getDomain, getSessionCookieOptions } = useHelpers();
   const runtimeConfig = useRuntimeConfig();
   const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
@@ -143,8 +129,8 @@ export const useAuthTokens = () => {
 
   const refreshAuthToken = async (force = false): Promise<boolean> => {
     const revision = sessionRevision.value;
-    const refreshInFlight = runtime.refreshes.get(revision);
-    if (refreshInFlight) return refreshInFlight;
+    const refreshInFlight = authTokenRefreshes.get(nuxtApp);
+    if (refreshInFlight?.revision === revision) return refreshInFlight.promise;
     if (!refreshToken.value) {
       if (!liveToken()) clearActiveAuthToken();
       return false;
@@ -168,11 +154,11 @@ export const useAuthTokens = () => {
         if (!liveToken()) clearActiveAuthToken();
         return false;
       } finally {
-        runtime.refreshes.delete(revision);
+        if (authTokenRefreshes.get(nuxtApp)?.revision === revision) authTokenRefreshes.delete(nuxtApp);
       }
     })();
 
-    runtime.refreshes.set(revision, operation);
+    authTokenRefreshes.set(nuxtApp, { revision, promise: operation });
     return operation;
   };
 

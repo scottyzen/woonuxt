@@ -2,26 +2,11 @@ import type { AddToCartInput, ApiResponse, Cart, Customer, PaymentGateways, Prod
 import { createEmptyCart, WOO_SESSION_KEY } from '#constants';
 import type { GetCartQuery, GetCartSummaryQuery } from '#gql/default';
 
-type CartRuntime = {
-  mutationQueue: Promise<void>;
-  refreshes: Map<number, Promise<boolean>>;
-  pendingAddToCart: Map<string, { quantity: number }>;
-};
-
-const cartRuntimeByApp = new WeakMap<object, CartRuntime>();
-
-const getCartRuntime = (nuxtApp: object): CartRuntime => {
-  let runtime = cartRuntimeByApp.get(nuxtApp);
-  if (!runtime) {
-    runtime = {
-      mutationQueue: Promise.resolve(),
-      refreshes: new Map(),
-      pendingAddToCart: new Map(),
-    };
-    cartRuntimeByApp.set(nuxtApp, runtime);
-  }
-  return runtime;
-};
+let cartMutationQueue: Promise<void> = Promise.resolve();
+const cartRefreshes = new WeakMap<object, { revision: number; promise: Promise<boolean> }>();
+// Add-to-cart mutations that are queued but have not been sent yet, keyed by product/variation/extra data.
+// Rapid repeat clicks add to the queued quantity instead of queueing another network request.
+const pendingAddToCart = new Map<string, { quantity: number }>();
 
 /**
  * @name useCart
@@ -29,7 +14,6 @@ const getCartRuntime = (nuxtApp: object): CartRuntime => {
  */
 export function useCart() {
   const nuxtApp = useNuxtApp();
-  const runtime = getCartRuntime(nuxtApp);
   const { storeSettings } = useAppConfig();
   const isOptimisticCartMode = computed(() => (storeSettings.cartMode ?? 'optimistic') === 'optimistic');
 
@@ -197,14 +181,11 @@ export function useCart() {
   };
 
   const enqueueCartMutation = (fn: () => Promise<Cart | null>, optimistic: boolean): Promise<void> => {
-    const revision = sessionRevision.value;
-    const run = runtime.mutationQueue
+    const run = cartMutationQueue
       .catch(() => {})
       .then(async () => {
-        if (revision !== sessionRevision.value) return;
         try {
           const nextCart = await fn();
-          if (revision !== sessionRevision.value) return;
           if (optimistic) {
             if (nextCart) optimisticServerCart.value = nextCart;
           } else if (nextCart) {
@@ -218,7 +199,7 @@ export function useCart() {
         }
       });
 
-    runtime.mutationQueue = run.catch(() => {});
+    cartMutationQueue = run.catch(() => {});
     return run;
   };
 
@@ -247,12 +228,11 @@ export function useCart() {
   };
 
   const applyCartSnapshot = (payload: CartQueryPayload): void => {
-    const { updateCustomer, updateViewer, updateLoginClients } = useAuth();
+    const { updateCustomer, updateLoginClients } = useAuth();
     const { cart, customer, viewer, paymentGateways, loginClients } = payload;
     const hasKey = (key: keyof CartQueryPayload) => Object.hasOwn(payload, key);
 
     if (hasKey('cart')) updateCart(cart ?? null);
-    if (hasKey('viewer')) updateViewer(viewer ?? null);
     if (customer) updateCustomer(customer);
     if (!customer?.sessionToken && viewer?.wooSessionToken) syncWooSession(viewer.wooSessionToken);
 
@@ -303,31 +283,23 @@ export function useCart() {
     return await gql.getCartSummary(undefined, requestHeaders);
   };
 
-  const applyCartSummarySnapshot = (payload: CartSummaryQueryPayload): void => {
-    if (Object.hasOwn(payload, 'cart')) {
-      cartItemCount.value = payload.cart?.contents?.itemCount ?? 0;
-    }
-    if (Object.hasOwn(payload, 'viewer') && payload.viewer?.wooSessionToken) {
-      syncWooSession(payload.viewer.wooSessionToken);
-    }
-  };
-
   async function refreshCartSummary(): Promise<boolean> {
     const revision = sessionRevision.value;
-
     // Wrapped with runWithContext because this reads composables (useAuth) after an `await`, where the
     // ambient Nuxt instance can otherwise be lost on the client. See NUXT_E1001.
     return nuxtApp.runWithContext(async () => {
       try {
         const payload = await fetchCartSummarySnapshot();
-        if (sessionRevision.value !== revision) return false;
-        applyCartSummarySnapshot(payload);
+        if (revision !== sessionRevision.value) return false;
+        cartItemCount.value = payload.cart?.contents?.itemCount ?? 0;
+        if (payload.viewer?.wooSessionToken) syncWooSession(payload.viewer.wooSessionToken);
         return true;
       } catch (error: unknown) {
+        if (revision !== sessionRevision.value) return false;
         const recoveredPayload = extractCartPayloadFromError(error);
         if (recoveredPayload) {
-          if (sessionRevision.value !== revision) return false;
-          applyCartSummarySnapshot(recoveredPayload);
+          if (Object.hasOwn(recoveredPayload, 'cart')) cartItemCount.value = recoveredPayload.cart?.contents?.itemCount ?? 0;
+          if (recoveredPayload.viewer?.wooSessionToken) syncWooSession(recoveredPayload.viewer.wooSessionToken);
           return true;
         }
 
@@ -344,23 +316,22 @@ export function useCart() {
    */
   async function refreshCart(): Promise<boolean> {
     const revision = sessionRevision.value;
-    const existing = runtime.refreshes.get(revision);
-    if (existing) return existing;
+    const existing = cartRefreshes.get(nuxtApp);
+    if (existing?.revision === revision) return existing.promise;
     isUpdatingCart.value = true;
 
     // Wrapped with runWithContext because this calls composables (useAuthTokens, useGqlHeaders, useAuth,
     // useCookie) after several `await`s, where the ambient Nuxt instance can otherwise be lost. See NUXT_E1001.
-    const operation = nuxtApp.runWithContext(async () => {
+    const promise = nuxtApp.runWithContext(async () => {
       try {
         const payload = await fetchCartSnapshot();
-        if (sessionRevision.value !== revision) return false;
+        if (revision !== sessionRevision.value) return false;
         applyCartSnapshot(payload as CartQueryPayload);
         return true;
       } catch (error: unknown) {
-        if (sessionRevision.value !== revision) return false;
+        if (revision !== sessionRevision.value) return false;
         const recoveredPayload = extractCartPayloadFromError(error);
         if (recoveredPayload) {
-          if (sessionRevision.value !== revision) return false;
           applyCartSnapshot(recoveredPayload);
           return true;
         }
@@ -370,42 +341,25 @@ export function useCart() {
         if (isAuthError) {
           const { refreshAuthToken, clearActiveAuthToken } = useAuthTokens();
           const refreshed = await refreshAuthToken(true);
-          if (sessionRevision.value !== revision) {
-            const authToken = useCookie<string | null>('auth-token', getSessionCookieOptions());
-            const refreshToken = useCookie<string | null>('auth-refresh-token', getSessionCookieOptions());
-            if (!authToken.value && !refreshToken.value) {
-              const { authStatus, updateViewer } = useAuth();
-              updateViewer(null);
-              authStatus.value = 'anonymous';
-              resetInitialState();
-            }
-            return false;
-          }
+          if (revision !== sessionRevision.value) return false;
           if (refreshed) {
             try {
               const retryPayload = await fetchCartSnapshot();
-              if (sessionRevision.value !== revision) return false;
+              if (revision !== sessionRevision.value) return false;
               applyCartSnapshot(retryPayload as CartQueryPayload);
               return true;
             } catch (retryError: unknown) {
-              if (sessionRevision.value !== revision) return false;
-              const { isAuthError: isRetryAuthError } = getErrorContext(retryError);
-              if (!isRetryAuthError) {
-                getErrorMessage(retryError);
-                resetInitialState();
-                return false;
-              }
+              if (revision !== sessionRevision.value) return false;
+              getErrorMessage(retryError);
+              resetInitialState();
+              return false;
             }
           }
 
-          sessionRevision.value += 1;
           clearActiveAuthToken();
           useGqlHeaders({ Authorization: '' });
 
-          const { updateCustomer, updateViewer } = useAuth();
-          updateViewer(null);
-          const { authStatus } = useAuth();
-          authStatus.value = useCookie<string | null>('auth-refresh-token', getSessionCookieOptions()).value ? 'error' : 'anonymous';
+          const { updateCustomer } = useAuth();
 
           const sessionCookie = import.meta.client
             ? useCookie<string | null>(WOO_SESSION_KEY, getSessionCookieOptions(getDomain(window.location.href))).value ||
@@ -415,26 +369,23 @@ export function useCart() {
           if (!sessionCookie) {
             updateCustomer({ billing: {}, shipping: {} } as Customer);
           }
-          resetInitialState();
-          return false;
         }
 
         if (!isAuthError) {
           getErrorMessage(error);
         }
-        if (sessionRevision.value !== revision) return false;
         resetInitialState();
         return false;
       } finally {
-        if (runtime.refreshes.get(revision) === operation) {
-          runtime.refreshes.delete(revision);
-          if (!runtime.refreshes.has(sessionRevision.value)) isUpdatingCart.value = false;
+        if (cartRefreshes.get(nuxtApp)?.promise === promise) {
+          isUpdatingCart.value = false;
+          cartRefreshes.delete(nuxtApp);
         }
       }
     });
 
-    runtime.refreshes.set(revision, operation);
-    return operation;
+    cartRefreshes.set(nuxtApp, { revision, promise });
+    return promise;
   }
 
   function resetInitialState() {
@@ -466,18 +417,8 @@ export function useCart() {
     if (nextState) refreshCartIfNeeded();
   }
 
-  watch(sessionRevision, () => {
-    isUpdatingCart.value = false;
-    isAddingToCart.value = false;
-    isUpdatingCoupon.value = false;
-    runtime.pendingAddToCart.clear();
-    optimisticServerCart.value = null;
-    optimisticHadError.value = false;
-  });
-
   // add an item to the cart
   async function addToCart(input: AddToCartInput, optimistic?: OptimisticAddPayload): Promise<void> {
-    const revision = sessionRevision.value;
     isAddingToCart.value = true;
     const quantity = normalizeQuantity(input.quantity);
     // cartMode controls whether we update UI immediately or wait for server confirmation.
@@ -495,7 +436,7 @@ export function useCart() {
         };
 
         const batchKey = JSON.stringify({ ...input, quantity: undefined });
-        const queued = runtime.pendingAddToCart.get(batchKey);
+        const queued = pendingAddToCart.get(batchKey);
 
         if (queued) {
           queued.quantity += quantity;
@@ -504,10 +445,10 @@ export function useCart() {
         }
 
         const batch = { quantity };
-        runtime.pendingAddToCart.set(batchKey, batch);
+        pendingAddToCart.set(batchKey, batch);
         runOptimisticMutation(showOptimisticAdd, async () => {
           // Stop accepting clicks into this batch once the request is about to be sent.
-          runtime.pendingAddToCart.delete(batchKey);
+          pendingAddToCart.delete(batchKey);
           const { addToCart } = await gql.addToCart({ input: { ...input, quantity: batch.quantity } });
           return addToCart?.cart ?? null;
         });
@@ -524,10 +465,8 @@ export function useCart() {
       const errorMsg = getErrorMessage(error);
       console.error('Error adding to cart:', errorMsg);
     } finally {
-      if (sessionRevision.value === revision) {
-        isAddingToCart.value = false;
-        if (!canOptimistic) isUpdatingCart.value = false;
-      }
+      isAddingToCart.value = false;
+      if (!canOptimistic) isUpdatingCart.value = false;
     }
   }
 
@@ -553,15 +492,14 @@ export function useCart() {
     }
 
     isUpdatingCart.value = true;
-    const revision = sessionRevision.value;
     try {
       const { updateItemQuantities } = await gql.UpDateCartQuantity({ key, quantity });
-      if (sessionRevision.value === revision) updateCart(updateItemQuantities?.cart);
+      updateCart(updateItemQuantities?.cart);
     } catch (error: unknown) {
       const errorMsg = getErrorMessage(error);
       console.error('Error updating item quantity:', errorMsg);
     } finally {
-      if (sessionRevision.value === revision) isUpdatingCart.value = false;
+      isUpdatingCart.value = false;
     }
   }
 
@@ -587,11 +525,10 @@ export function useCart() {
       return;
     }
 
-    const revision = sessionRevision.value;
     try {
       isUpdatingCart.value = true;
       const { emptyCart } = await gql.EmptyCart();
-      if (sessionRevision.value === revision) updateCart(emptyCart?.cart);
+      updateCart(emptyCart?.cart);
     } catch (error: unknown) {
       const errorMsg = getErrorMessage(error);
       // Don't log error if cart is already empty
@@ -599,54 +536,50 @@ export function useCart() {
         console.error('Error emptying cart:', errorMsg);
       }
     } finally {
-      if (sessionRevision.value === revision) isUpdatingCart.value = false;
+      isUpdatingCart.value = false;
     }
   }
 
   // Update shipping method
   async function updateShippingMethod(shippingMethods: string): Promise<void> {
-    const revision = sessionRevision.value;
     isUpdatingCart.value = true;
     try {
       const { updateShippingMethod } = await gql.ChangeShippingMethod({ shippingMethods });
-      if (sessionRevision.value === revision) updateCart(updateShippingMethod?.cart);
+      updateCart(updateShippingMethod?.cart);
     } catch (error: unknown) {
       const errorMsg = getErrorMessage(error);
       console.error('Error updating shipping method:', errorMsg);
     } finally {
-      if (sessionRevision.value === revision) isUpdatingCart.value = false;
+      isUpdatingCart.value = false;
     }
   }
 
   // Apply coupon
   async function applyCoupon(code: string): Promise<ApiResponse<Cart | null>> {
-    const revision = sessionRevision.value;
     try {
       isUpdatingCoupon.value = true;
       const { applyCoupon } = await gql.applyCoupon({ code });
-      if (sessionRevision.value !== revision) return { success: false, error: 'Your cart changed. Please try again.' };
       updateCart(applyCoupon?.cart);
       return { success: true, data: applyCoupon?.cart || null };
     } catch (error: unknown) {
       const errorMsg = getErrorMessage(error);
       return { success: false, error: errorMsg };
     } finally {
-      if (sessionRevision.value === revision) isUpdatingCoupon.value = false;
+      isUpdatingCoupon.value = false;
     }
   }
 
   // Remove coupon
   async function removeCoupon(code: string): Promise<void> {
-    const revision = sessionRevision.value;
     try {
       isUpdatingCart.value = true;
       const { removeCoupons: removeCouponResponse } = await gql.removeCoupons({ codes: [code] });
-      if (sessionRevision.value === revision) updateCart(removeCouponResponse?.cart);
+      updateCart(removeCouponResponse?.cart);
     } catch (error: unknown) {
       const errorMsg = getErrorMessage(error);
       console.error('Error removing coupon:', errorMsg);
     } finally {
-      if (sessionRevision.value === revision) isUpdatingCart.value = false;
+      isUpdatingCart.value = false;
     }
   }
 
