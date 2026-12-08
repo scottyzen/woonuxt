@@ -1,4 +1,7 @@
 query getStripePaymentIntent($stripePaymentMethod: StripePaymentMethodEnum!, $customerId: String, $saveForFuture: Boolean) {
+  cart {
+    rawTotal: total(format: RAW)
+  }
   stripePaymentIntent(stripePaymentMethod: $stripePaymentMethod, customerId: $customerId, saveForFuture: $saveForFuture) {
     amount
     clientSecret
