@@ -4,16 +4,14 @@ import type { Stripe } from '@stripe/stripe-js';
 const props = defineProps<{
   stripe: Stripe | null;
   clientSecret?: string | null;
-  customerId?: string | null;
-  amount?: number | null;
-  currency?: string | null;
+  paymentError?: string;
   canSavePaymentMethod?: boolean;
   savePaymentMethod?: boolean;
   shouldShowStripeElement?: boolean;
 }>();
 
 const emit = defineEmits<{
-  updateElement: [element: unknown];
+  updateElement: [element: unknown, clientSecret: string];
   updateSavePaymentMethod: [value: boolean];
 }>();
 
@@ -28,14 +26,14 @@ const saveForFuture = computed({
 <template>
   <div>
     <StripeElement
-      v-if="isStripeElementVisible && stripe"
-      :stripe
+      v-if="isStripeElementVisible && stripe && clientSecret"
+      :key="clientSecret"
+      :stripe="stripe"
       :client-secret="clientSecret"
-      :customer-id="customerId"
-      :amount="amount"
-      :currency="currency"
-      :save-for-future="canSavePaymentMethod && saveForFuture"
-      @update-element="(element) => emit('updateElement', element)" />
+      @update-element="(element, secret) => emit('updateElement', element, secret)" />
+    <p v-else-if="isStripeElementVisible" class="text-sm" :role="paymentError ? 'alert' : 'status'">
+      {{ paymentError || 'Loading payment details…' }}
+    </p>
 
     <div v-if="shouldShowSavePaymentMethod" class="mt-3 flex items-start gap-2">
       <input
