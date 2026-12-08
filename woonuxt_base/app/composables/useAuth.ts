@@ -1,4 +1,5 @@
 import { WOO_SESSION_KEY } from '#constants';
+import type { LoginProviderEnum } from '#gql/default';
 import type {
   ApiResponse,
   AuthResponse,
@@ -18,8 +19,19 @@ const EMPTY_CUSTOMER = { billing: {}, shipping: {} } as Customer;
 const LOGIN_ERROR = 'There was an error logging in. Please try again.';
 const OAUTH_LOGIN_ERROR =
   'Your credentials are correct, but there was an error logging in. This is most likely due to an SSL error. Please try again later. If the problem persists, please contact support.';
+const AUTH_REQUEST_TIMEOUT_MS = 10000;
+
+export enum AuthStatus {
+  Loading = 'loading',
+  Anonymous = 'anonymous',
+  Authenticated = 'authenticated',
+  Error = 'error',
+}
+
+const authInitializations = new WeakMap<object, { revision: number; promise: Promise<boolean> }>();
 
 export const useAuth = () => {
+  const nuxtApp = useNuxtApp();
   const { refreshCart, updateCart } = useCart();
   const { clearAllCookies, getDomain, getErrorMessage, getSessionCookieOptions } = useHelpers();
   const { refreshAuthToken, clearAuthSession, setAuthSessionFromLogin } = useAuthTokens();
@@ -28,18 +40,27 @@ export const useAuth = () => {
 
   const customer = useState<Customer>('customer', () => ({ ...EMPTY_CUSTOMER }));
   const viewer = useState<Viewer | null>('viewer', () => null);
+  const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const isPending = useState<boolean>('isPending', () => false);
+  const pendingOperations = useState<number>('authPendingOperations', () => 0);
+  const authStatus = useState<AuthStatus>('authStatus', () => {
+    const authToken = useCookie<string | null>('auth-token', getSessionCookieOptions());
+    const refreshToken = useCookie<string | null>('auth-refresh-token', getSessionCookieOptions());
+    return authToken.value || refreshToken.value ? AuthStatus.Loading : AuthStatus.Anonymous;
+  });
   const orders = useState<Order[] | null>('orders', () => null);
   const downloads = useState<DownloadableItem[] | null>('downloads', () => null);
   const loginClients = useState<LoginClient[] | null>('loginClients', () => null);
   const returnUrl = useState<string | null>('loginReturnUrl', () => null);
 
   const withPending = async <T>(action: () => Promise<T>): Promise<T> => {
+    pendingOperations.value += 1;
     isPending.value = true;
     try {
       return await action();
     } finally {
-      isPending.value = false;
+      pendingOperations.value = Math.max(0, pendingOperations.value - 1);
+      isPending.value = pendingOperations.value > 0;
     }
   };
 
@@ -47,6 +68,20 @@ export const useAuth = () => {
     success: false,
     error: getErrorMessage(error) || fallback,
   });
+
+  const withAuthTimeout = async <T>(request: Promise<T>): Promise<T> => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        request,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Authentication request timed out.')), AUTH_REQUEST_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+  };
 
   const setWooSession = (sessionToken?: string | null): void => {
     if (!sessionToken) return;
@@ -70,12 +105,10 @@ export const useAuth = () => {
   const updateCustomer = (payload: Customer): void => {
     setWooSession(payload?.sessionToken);
     customer.value = payload;
-    isPending.value = false;
   };
 
   const updateViewer = (payload: Viewer | null): void => {
     viewer.value = payload;
-    isPending.value = false;
   };
 
   const resetAccountState = (): void => {
@@ -86,10 +119,95 @@ export const useAuth = () => {
     viewer.value = null;
   };
 
+  const initializeAuth = async (force = false): Promise<boolean> => {
+    if (authStatus.value === AuthStatus.Authenticated && viewer.value) return true;
+    if (!force && authStatus.value === AuthStatus.Anonymous) return false;
+
+    const revision = sessionRevision.value;
+    const existing = authInitializations.get(nuxtApp);
+    if (existing?.revision === revision) return existing.promise;
+
+    const operation = nuxtApp
+      .runWithContext(async () => {
+        const authTokenCookie = useCookie<string | null>('auth-token', getSessionCookieOptions());
+        const refreshTokenCookie = useCookie<string | null>('auth-refresh-token', getSessionCookieOptions());
+
+        if (!authTokenCookie.value && !refreshTokenCookie.value) {
+          updateViewer(null);
+          authStatus.value = AuthStatus.Anonymous;
+          return false;
+        }
+
+        authStatus.value = AuthStatus.Loading;
+        try {
+          const { getAuthTokenForRequest } = useAuthTokens();
+          const token = await getAuthTokenForRequest();
+          if (revision !== sessionRevision.value) {
+            if (!authTokenCookie.value && !refreshTokenCookie.value && authStatus.value === AuthStatus.Loading) authStatus.value = AuthStatus.Anonymous;
+            return false;
+          }
+          if (!token) {
+            const canRetry = !!refreshTokenCookie.value;
+            updateViewer(null);
+            authStatus.value = canRetry ? AuthStatus.Error : AuthStatus.Anonymous;
+            return false;
+          }
+
+          const { viewer: authenticatedViewer } = await withAuthTimeout(gql.getViewer());
+          if (revision !== sessionRevision.value) return false;
+          if (!authenticatedViewer) {
+            clearAuthSession();
+            updateViewer(null);
+            authStatus.value = AuthStatus.Anonymous;
+            return false;
+          }
+
+          updateViewer(authenticatedViewer);
+          authStatus.value = AuthStatus.Authenticated;
+          return true;
+        } catch (error: unknown) {
+          if (revision !== sessionRevision.value) return false;
+          console.error('Unable to restore authentication:', error);
+          authStatus.value = AuthStatus.Error;
+          return false;
+        }
+      })
+      .finally(() => {
+        if (authInitializations.get(nuxtApp)?.promise === operation) authInitializations.delete(nuxtApp);
+      });
+
+    authInitializations.set(nuxtApp, { revision, promise: operation });
+    return operation;
+  };
+
   const applyLoginSession = async (payload?: LoginSession | null): Promise<boolean> => {
-    if (!payload?.authToken) return false;
+    if (!payload?.authToken) {
+      authStatus.value = AuthStatus.Anonymous;
+      return false;
+    }
+
     setAuthSessionFromLogin(payload);
-    await refreshCart();
+    const revision = sessionRevision.value;
+    if ('sessionToken' in payload) setWooSession(payload.sessionToken);
+
+    try {
+      const { viewer: authenticatedViewer } = await withAuthTimeout(gql.getViewer());
+      if (revision !== sessionRevision.value) return false;
+      if (!authenticatedViewer) {
+        clearAuthSession();
+        updateViewer(null);
+        authStatus.value = AuthStatus.Anonymous;
+        return false;
+      }
+
+      updateViewer(authenticatedViewer);
+      authStatus.value = AuthStatus.Authenticated;
+      void refreshCart();
+    } catch (error: unknown) {
+      if (revision === sessionRevision.value) authStatus.value = AuthStatus.Error;
+      throw error;
+    }
+
     return true;
   };
 
@@ -129,31 +247,41 @@ export const useAuth = () => {
 
   const loginUser = (credentials: CreateAccountInput): Promise<AuthResponse> =>
     withPending(async () => {
+      const revision = sessionRevision.value;
       try {
-        await applyLoginSession((await gql.login(credentials)).login);
+        const { login } = await withAuthTimeout(gql.login(credentials));
+        if (revision !== sessionRevision.value) return { success: false, error: LOGIN_ERROR };
+        const loggedIn = await applyLoginSession(login);
+        if (!loggedIn) return { success: false, error: LOGIN_ERROR };
+        const redirect = handlePostLoginRedirect();
+        if (redirect && typeof redirect.then === 'function') {
+          void redirect.catch((error: unknown) => console.error('Login redirect failed:', error));
+        }
         return { success: true };
       } catch (error: unknown) {
         return authError(error, LOGIN_ERROR);
       }
     });
 
-  const loginWithProvider = (state: string, code: string, provider: any): Promise<AuthResponse> =>
+  const loginWithProvider = (state: string, code: string, provider: LoginProviderEnum): Promise<AuthResponse> =>
     withPending(async () => {
+      const revision = sessionRevision.value;
       try {
-        const loggedIn = await applyLoginSession((await gql.loginWithProvider({ input: { oauthResponse: { state, code }, provider } })).login);
-        return loggedIn && viewer.value === null ? { success: false, error: OAUTH_LOGIN_ERROR } : { success: true };
+        const { login } = await withAuthTimeout(gql.loginWithProvider({ input: { oauthResponse: { state, code }, provider } }));
+        if (revision !== sessionRevision.value) return { success: false, error: OAUTH_LOGIN_ERROR };
+        const loggedIn = await applyLoginSession(login);
+        if (!loggedIn || viewer.value === null) return { success: false, error: OAUTH_LOGIN_ERROR };
+        return { success: true };
       } catch (error: unknown) {
         return authError(error);
       }
     });
 
-  const logoutUser = async (): Promise<AuthResponse> => {
-    isPending.value = true;
-    let errorMsg: string | undefined;
-
-    try {
+  const logoutUser = (): Promise<AuthResponse> =>
+    withPending(async () => {
+      let errorMsg: string | undefined;
       try {
-        const { logout } = await gql.Logout();
+        const { logout } = await withAuthTimeout(gql.Logout());
         if (!logout?.success) errorMsg = 'There was an error logging out. Your session was cleared locally.';
       } catch (error: unknown) {
         errorMsg = getErrorMessage(error);
@@ -164,6 +292,7 @@ export const useAuth = () => {
       clearWooSession();
       clearAllCookies();
       resetAccountState();
+      authStatus.value = AuthStatus.Anonymous;
       updateCart(null);
 
       // Navigate now — don't wait for refreshCart() first. refreshCart() can take 1-2s
@@ -174,10 +303,7 @@ export const useAuth = () => {
       void refreshCart().catch(() => {});
 
       return errorMsg ? { success: false, error: errorMsg } : { success: true };
-    } finally {
-      isPending.value = false;
-    }
-  };
+    });
 
   const registerUser = (userInfo: RegisterCustomerInput): Promise<AuthResponse> =>
     withPending(async () => {
@@ -243,10 +369,12 @@ export const useAuth = () => {
     viewer,
     customer,
     isPending,
+    authStatus,
     orders,
     downloads,
     avatar,
     loginUser,
+    initializeAuth,
     loginClients,
     loginWithProvider,
     updateCustomer,

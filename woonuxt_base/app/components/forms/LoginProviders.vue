@@ -1,21 +1,37 @@
 <script setup lang="ts">
 import { LoginProviderEnum } from '#gql/default';
 import type { LoginClient } from '#types/gql';
-const { loginClients, loginWithProvider } = useAuth();
+const { loginClients, loginWithProvider, handlePostLoginRedirect } = useAuth();
 
 const route = useRoute();
 const router = useRouter();
 const { storeSettings } = useAppConfig();
+const providerError = ref('');
 
-const { provider, code, state } = route.query as { provider?: string; code?: string; state?: string };
-if (code && state && provider) {
-  loginWithProvider(state, code, provider.toUpperCase())
-    .then(() => {
-      router.replace({ query: {} });
-    })
-    .catch((error) => {
-      console.error('Login failed:', error);
-    });
+const { provider, code, state } = route.query;
+const selectedProvider = Object.values(LoginProviderEnum).find((value) => typeof provider === 'string' && value === provider.toUpperCase());
+if (typeof code === 'string' && typeof state === 'string' && provider) {
+  if (!selectedProvider) {
+    providerError.value = 'Unsupported login provider.';
+  } else {
+    loginWithProvider(state, code, selectedProvider)
+      .then(async ({ success, error }) => {
+        if (!success) {
+          providerError.value = error ?? 'There was an error logging in. Please try again.';
+          return;
+        }
+
+        try {
+          await router.replace({ query: {} });
+          await handlePostLoginRedirect();
+        } catch (error: unknown) {
+          providerError.value = error instanceof Error ? error.message : 'Login redirect failed. Please continue from your account.';
+        }
+      })
+      .catch((error) => {
+        providerError.value = error instanceof Error ? error.message : 'There was an error logging in. Please try again.';
+      });
+  }
 }
 
 const providerIcons = {
@@ -38,8 +54,9 @@ const labelFallback = (provider?: LoginProviderEnum | null) => {
 </script>
 
 <template>
-  <div v-if="socialLoginProviders?.length">
+  <div v-if="socialLoginProviders?.length || providerError">
     <div
+      v-if="socialLoginProviders?.length"
       class="gap-4"
       :class="
         socialLoginsDisplay === 'buttons' ? 'grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] justify-center' : ' flex gap-4 flex-wrap justify-center'
@@ -57,10 +74,11 @@ const labelFallback = (provider?: LoginProviderEnum | null) => {
     </div>
 
     <!-- or continue with email -->
-    <div class="flex items-center justify-center gap-4 mt-8 leading-none">
+    <div v-if="socialLoginProviders?.length" class="flex items-center justify-center gap-4 mt-8 leading-none">
       <div class="border-b border-gray-300 w-1/3 flex-1"></div>
       <div class="text-gray-400">{{ $t('account.orContinueWithEmail') }}</div>
       <div class="border-b border-gray-300 w-1/3 flex-1"></div>
     </div>
+    <p v-if="providerError" class="mt-4 text-sm text-red-600" role="alert">{{ providerError }}</p>
   </div>
 </template>

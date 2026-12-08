@@ -3,7 +3,7 @@ import { createEmptyCart, WOO_SESSION_KEY } from '#constants';
 import type { GetCartQuery, GetCartSummaryQuery } from '#gql/default';
 
 let cartMutationQueue: Promise<void> = Promise.resolve();
-let refreshCartInFlight: Promise<boolean> | null = null;
+const cartRefreshes = new WeakMap<object, { revision: number; promise: Promise<boolean> }>();
 // Add-to-cart mutations that are queued but have not been sent yet, keyed by product/variation/extra data.
 // Rapid repeat clicks add to the queued quantity instead of queueing another network request.
 const pendingAddToCart = new Map<string, { quantity: number }>();
@@ -17,6 +17,7 @@ export function useCart() {
   const { storeSettings } = useAppConfig();
   const isOptimisticCartMode = computed(() => (storeSettings.cartMode ?? 'optimistic') === 'optimistic');
 
+  const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const cart = useState<Cart | null>('cart', () => null);
   const isShowingCart = useState<boolean>('isShowingCart', () => false);
   const isUpdatingCart = useState<boolean>('isUpdatingCart', () => false);
@@ -227,12 +228,11 @@ export function useCart() {
   };
 
   const applyCartSnapshot = (payload: CartQueryPayload): void => {
-    const { updateCustomer, updateViewer, updateLoginClients } = useAuth();
+    const { updateCustomer, updateLoginClients } = useAuth();
     const { cart, customer, viewer, paymentGateways, loginClients } = payload;
     const hasKey = (key: keyof CartQueryPayload) => Object.hasOwn(payload, key);
 
     if (hasKey('cart')) updateCart(cart ?? null);
-    if (hasKey('viewer')) updateViewer(viewer ?? null);
     if (customer) updateCustomer(customer);
     if (!customer?.sessionToken && viewer?.wooSessionToken) syncWooSession(viewer.wooSessionToken);
 
@@ -284,21 +284,22 @@ export function useCart() {
   };
 
   async function refreshCartSummary(): Promise<boolean> {
+    const revision = sessionRevision.value;
     // Wrapped with runWithContext because this reads composables (useAuth) after an `await`, where the
     // ambient Nuxt instance can otherwise be lost on the client. See NUXT_E1001.
     return nuxtApp.runWithContext(async () => {
       try {
         const payload = await fetchCartSummarySnapshot();
-        const { updateViewer } = useAuth();
-
+        if (revision !== sessionRevision.value) return false;
         cartItemCount.value = payload.cart?.contents?.itemCount ?? 0;
-        updateViewer(payload.viewer ?? null);
         if (payload.viewer?.wooSessionToken) syncWooSession(payload.viewer.wooSessionToken);
         return true;
       } catch (error: unknown) {
+        if (revision !== sessionRevision.value) return false;
         const recoveredPayload = extractCartPayloadFromError(error);
         if (recoveredPayload) {
-          applyCartSnapshot(recoveredPayload);
+          if (Object.hasOwn(recoveredPayload, 'cart')) cartItemCount.value = recoveredPayload.cart?.contents?.itemCount ?? 0;
+          if (recoveredPayload.viewer?.wooSessionToken) syncWooSession(recoveredPayload.viewer.wooSessionToken);
           return true;
         }
 
@@ -314,16 +315,21 @@ export function useCart() {
    * to true if the cart was successfully refreshed
    */
   async function refreshCart(): Promise<boolean> {
-    if (refreshCartInFlight) return refreshCartInFlight;
+    const revision = sessionRevision.value;
+    const existing = cartRefreshes.get(nuxtApp);
+    if (existing?.revision === revision) return existing.promise;
+    isUpdatingCart.value = true;
 
     // Wrapped with runWithContext because this calls composables (useAuthTokens, useGqlHeaders, useAuth,
     // useCookie) after several `await`s, where the ambient Nuxt instance can otherwise be lost. See NUXT_E1001.
-    refreshCartInFlight = nuxtApp.runWithContext(async () => {
+    const promise = nuxtApp.runWithContext(async () => {
       try {
         const payload = await fetchCartSnapshot();
+        if (revision !== sessionRevision.value) return false;
         applyCartSnapshot(payload as CartQueryPayload);
         return true;
       } catch (error: unknown) {
+        if (revision !== sessionRevision.value) return false;
         const recoveredPayload = extractCartPayloadFromError(error);
         if (recoveredPayload) {
           applyCartSnapshot(recoveredPayload);
@@ -335,21 +341,25 @@ export function useCart() {
         if (isAuthError) {
           const { refreshAuthToken, clearActiveAuthToken } = useAuthTokens();
           const refreshed = await refreshAuthToken(true);
+          if (revision !== sessionRevision.value) return false;
           if (refreshed) {
             try {
               const retryPayload = await fetchCartSnapshot();
+              if (revision !== sessionRevision.value) return false;
               applyCartSnapshot(retryPayload as CartQueryPayload);
               return true;
-            } catch {
-              /* ignore retry error */
+            } catch (retryError: unknown) {
+              if (revision !== sessionRevision.value) return false;
+              getErrorMessage(retryError);
+              resetInitialState();
+              return false;
             }
           }
 
           clearActiveAuthToken();
           useGqlHeaders({ Authorization: '' });
 
-          const { updateCustomer, updateViewer } = useAuth();
-          updateViewer(null);
+          const { updateCustomer } = useAuth();
 
           const sessionCookie = import.meta.client
             ? useCookie<string | null>(WOO_SESSION_KEY, getSessionCookieOptions(getDomain(window.location.href))).value ||
@@ -367,12 +377,15 @@ export function useCart() {
         resetInitialState();
         return false;
       } finally {
-        isUpdatingCart.value = false;
-        refreshCartInFlight = null;
+        if (cartRefreshes.get(nuxtApp)?.promise === promise) {
+          isUpdatingCart.value = false;
+          cartRefreshes.delete(nuxtApp);
+        }
       }
     });
 
-    return refreshCartInFlight;
+    cartRefreshes.set(nuxtApp, { revision, promise });
+    return promise;
   }
 
   function resetInitialState() {

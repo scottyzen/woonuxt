@@ -150,15 +150,23 @@ export const useGqlError = (handler: GqlErrorHandler): (() => void) => {
 // otherwise each mutation (e.g. addToCart) starts a brand new session and the cart never accumulates.
 const createSessionAwareFetch = (headerState: Ref<GqlHeaders>): typeof fetch => {
   const { getDomain, getSessionCookieOptions } = useHelpers();
+  const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   // Created up front so the cookie can be written later without needing the Nuxt context.
   const sessionCookie = import.meta.client
     ? useCookie<string | null>(WOO_SESSION_KEY, getSessionCookieOptions(getDomain(window.location.href) || undefined))
     : null;
 
   return async (input, init) => {
+    const sessionAtStart = headerState.value[WOO_SESSION_KEY] ?? null;
+    const revisionAtStart = sessionRevision.value;
     const response = await fetch(input, init);
     const token = response.headers.get(WOO_SESSION_KEY)?.replace(/^Session\s+/i, '');
-    if (token && headerState.value[WOO_SESSION_KEY] !== `Session ${token}`) {
+    if (
+      token &&
+      sessionRevision.value === revisionAtStart &&
+      (headerState.value[WOO_SESSION_KEY] ?? null) === sessionAtStart &&
+      headerState.value[WOO_SESSION_KEY] !== `Session ${token}`
+    ) {
       headerState.value[WOO_SESSION_KEY] = `Session ${token}`;
       if (sessionCookie) sessionCookie.value = token;
     }
@@ -169,6 +177,7 @@ const createSessionAwareFetch = (headerState: Ref<GqlHeaders>): typeof fetch => 
 export const useWooGraphQL = (): Sdk => {
   const { getAuthTokenForRequest } = useAuthTokens();
   const headerState = useGqlHeaderState();
+  const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const clientConfig = getRuntimeClientConfig();
   const baseHeaders = getBaseHeaders();
   const client = new GraphQLClient(getGraphQLEndpoint(), {
@@ -179,6 +188,7 @@ export const useWooGraphQL = (): Sdk => {
   });
 
   const wrapper: SdkFunctionWrapper = async (action, _operationName, _operationType, _variables) => {
+    const revision = sessionRevision.value;
     try {
       return await action(
         await getRequestHeaders({
@@ -189,7 +199,7 @@ export const useWooGraphQL = (): Sdk => {
       );
     } catch (error) {
       const normalizedError = normalizeGqlError(error);
-      notifyGqlError(normalizedError);
+      if (revision === sessionRevision.value) notifyGqlError(normalizedError);
       throw normalizedError;
     }
   };
