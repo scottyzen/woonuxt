@@ -1,26 +1,11 @@
 <script lang="ts" setup>
-const { logoutUser, viewer, avatar, isPending, handlePostLoginRedirect } = useAuth();
-const { cart } = useCart();
+const { logoutUser, viewer, avatar, isPending, authStatus, initializeAuth } = useAuth();
 const route = useRoute();
 
 const activeTab = computed(() => route.query.tab || 'personal-info');
-const showLoader = computed(() => !cart.value && !viewer.value);
+const showLoader = computed(() => authStatus.value === 'idle' || authStatus.value === 'loading');
 
-// Check if user should be redirected and prevent dashboard from showing
-const isRedirecting = ref(false);
-
-// Handle redirect only after successful login (when returnUrl is set)
-// This prevents redirecting users who are already logged in and navigating to my-account directly
-watch(viewer, (newViewer, oldViewer) => {
-  // Only redirect if user just logged in (viewer changed from null to a user)
-  // and there's a stored return URL
-  if (newViewer && !oldViewer && !isRedirecting.value) {
-    const redirectResult = handlePostLoginRedirect();
-    if (redirectResult) {
-      isRedirecting.value = true;
-    }
-  }
-});
+if (import.meta.client && authStatus.value === 'idle') void initializeAuth();
 
 useSeoMeta({
   title: `My Account`,
@@ -29,12 +14,16 @@ useSeoMeta({
 
 <template>
   <div class="container py-8 min-h-150">
-    <div v-if="showLoader || isRedirecting" class="flex flex-col min-h-125">
+    <div v-if="showLoader" class="flex flex-col min-h-125">
       <LoadingIcon class="m-auto" />
     </div>
+    <div v-else-if="authStatus === 'error'" class="flex flex-col items-center gap-4 py-16 text-center">
+      <p class="text-gray-700">We couldn’t verify your session. Check your connection and try again.</p>
+      <Button @click="initializeAuth(true)">Try again</Button>
+    </div>
     <template v-else>
-      <LazyLoginAndRegister v-if="!viewer" />
-      <div v-else class="flex flex-col items-start justify-between w-full gap-8 mb-24 lg:flex-row">
+      <LazyLoginAndRegister v-if="authStatus === 'anonymous'" />
+      <div v-else-if="viewer" class="flex flex-col items-start justify-between w-full gap-8 mb-24 lg:flex-row">
         <!-- Enhanced Sidebar -->
         <aside class="w-full lg:max-w-sm lg:w-72 lg:sticky lg:top-20 shrink-0">
           <!-- User Profile Card -->

@@ -1,20 +1,31 @@
 <script setup lang="ts">
 import { LoginProviderEnum } from '#gql/default';
 import type { LoginClient } from '#types/gql';
-const { loginClients, loginWithProvider } = useAuth();
+const { loginClients, loginWithProvider, handlePostLoginRedirect } = useAuth();
 
 const route = useRoute();
 const router = useRouter();
 const { storeSettings } = useAppConfig();
+const providerError = ref('');
 
 const { provider, code, state } = route.query as { provider?: string; code?: string; state?: string };
 if (code && state && provider) {
   loginWithProvider(state, code, provider.toUpperCase())
-    .then(() => {
-      router.replace({ query: {} });
+    .then(async ({ success, error }) => {
+      if (!success) {
+        providerError.value = error ?? 'There was an error logging in. Please try again.';
+        return;
+      }
+
+      try {
+        await router.replace({ query: {} });
+        await handlePostLoginRedirect();
+      } catch (error: unknown) {
+        providerError.value = error instanceof Error ? error.message : 'Login redirect failed. Please continue from your account.';
+      }
     })
     .catch((error) => {
-      console.error('Login failed:', error);
+      providerError.value = error instanceof Error ? error.message : 'There was an error logging in. Please try again.';
     });
 }
 
@@ -63,4 +74,5 @@ const labelFallback = (provider?: LoginProviderEnum | null) => {
       <div class="border-b border-gray-300 w-1/3 flex-1"></div>
     </div>
   </div>
+  <p v-if="providerError" class="mt-4 text-sm text-red-600" role="alert">{{ providerError }}</p>
 </template>

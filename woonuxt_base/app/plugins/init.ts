@@ -68,9 +68,18 @@ export default defineNuxtPlugin((nuxtApp) => {
     });
   };
 
-  async function initFullCart(): Promise<void> {
-    registerAuthErrorHandler();
+  registerAuthErrorHandler();
 
+  const { authStatus, initializeAuth } = useAuth();
+  const authToken = useCookie('auth-token', getSessionCookieOptions());
+  const refreshToken = useCookie('auth-refresh-token', getSessionCookieOptions());
+  if (authToken.value || refreshToken.value) {
+    void initializeAuth();
+  } else if (authStatus.value === 'idle') {
+    authStatus.value = 'anonymous';
+  }
+
+  async function initFullCart(): Promise<void> {
     const success: boolean = await refreshCart();
 
     // If cart refresh failed, clear the Woo session header and retry once
@@ -86,7 +95,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const isDev = import.meta.dev || process.env.NODE_ENV === 'development';
 
   // Pages that need the full cart payload before the page renders
-  const pagesToInitializeRightAway = ['/checkout', '/my-account', '/order-summary'];
+  const pagesToInitializeRightAway = ['/checkout', '/order-summary'];
   const currentPath = window.location.pathname;
   const isPathThatRequiresInit = pagesToInitializeRightAway.some((page) => currentPath === page || currentPath.startsWith(`${page}/`));
 
