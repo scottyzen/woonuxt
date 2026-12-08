@@ -9,9 +9,9 @@ const state = route.query.state as string;
 const error = route.query.error as string;
 
 if (code && state && provider && !error) {
-  router.replace({ name: 'my-account', query: { ...route.query, provider } });
+  void router.replace({ name: 'my-account', query: { ...route.query, provider } });
 } else {
-  router.replace('/my-account');
+  void router.replace('/my-account');
 }
 </script>
 
