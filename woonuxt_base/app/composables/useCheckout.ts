@@ -37,10 +37,8 @@ export function useCheckout() {
   // Helper function to build checkout payload
   const buildCheckoutPayload = (isPaid = false): CheckoutInput => {
     const { username, password, shipToDifferentAddress } = orderInput.value;
-    const shippingSource = customer.value?.shipping ?? customer.value?.billing;
-    const billingSource = shipToDifferentAddress ? customer.value?.billing : shippingSource;
-    const billing = billingSource;
-    const shipping = shipToDifferentAddress ? shippingSource : billingSource;
+    const billing = customer.value?.billing;
+    const shipping = shipToDifferentAddress ? customer.value?.shipping ?? billing : billing;
     const paymentMethodId = resolvePaymentMethodId(orderInput.value.paymentMethod);
 
     const payload: CheckoutInput = {
@@ -156,14 +154,10 @@ export function useCheckout() {
 
       const shippingSource = customer.value?.shipping ?? customer.value?.billing;
       const billingSource = orderInput.value.shipToDifferentAddress ? customer.value?.billing : shippingSource;
-
-      const shipping = pickLocation(shippingSource);
-      const billing = pickLocation(billingSource);
-
       const { updateCustomer } = await gql.UpdateCustomer({
         input: {
-          shipping,
-          billing,
+          shipping: pickLocation(shippingSource),
+          billing: pickLocation(billingSource),
         } as UpdateCustomerInput,
       });
 

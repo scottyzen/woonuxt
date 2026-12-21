@@ -228,12 +228,22 @@ export function useCart() {
   };
 
   const applyCartSnapshot = (payload: CartQueryPayload): void => {
-    const { updateCustomer, updateLoginClients } = useAuth();
+    const { customer: liveCustomer, updateCustomer, updateLoginClients } = useAuth();
     const { cart, customer, viewer, paymentGateways, loginClients } = payload;
     const hasKey = (key: keyof CartQueryPayload) => Object.hasOwn(payload, key);
 
     if (hasKey('cart')) updateCart(cart ?? null);
-    if (customer) updateCustomer(customer);
+    if (customer) {
+      updateCustomer(
+        isUpdatingCart.value
+          ? {
+              ...customer,
+              billing: liveCustomer.value?.billing ? { ...liveCustomer.value.billing } : customer.billing,
+              shipping: liveCustomer.value?.shipping ? { ...liveCustomer.value.shipping } : customer.shipping,
+            }
+          : customer,
+      );
+    }
     if (!customer?.sessionToken && viewer?.wooSessionToken) syncWooSession(viewer.wooSessionToken);
 
     if (paymentGateways) updatePaymentGateways(paymentGateways);
