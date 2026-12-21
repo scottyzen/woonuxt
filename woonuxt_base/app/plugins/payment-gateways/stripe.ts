@@ -356,7 +356,16 @@ export default defineNuxtPlugin(() => {
   );
 
   watch(isCartMutating, (mutating) => {
-    if (!mutating && !stripeIntent.value) void initStripePaymentIntent();
+    if (mutating) {
+      // Invalidate a request that began before the cart mutation. Its response can otherwise
+      // arrive after the mutation finishes and reintroduce an intent for the previous total.
+      ++stripeIntentRequest;
+      stripeIntent.value = null;
+      clearStripeElements();
+      return;
+    }
+
+    if (!stripeIntent.value) void initStripePaymentIntent();
   });
 
   const stripeGatewayPlugin: PaymentGatewayPlugin = {
