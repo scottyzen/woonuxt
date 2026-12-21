@@ -5,7 +5,7 @@ const route = useRoute();
 
 const { t } = useI18n();
 const { query } = route;
-const { cart, paymentGateways, isBillingAddressEnabled, isUpdatingCart } = useCart();
+const { cart, paymentGateways, isBillingAddressEnabled, isCartMutating } = useCart();
 const { customer, viewer, navigateToLogin } = useAuth();
 const { orderInput, isProcessingOrder, processCheckout, checkoutError, resolvePaymentMethodId } = useCheckout();
 const { setActiveGateway, isActiveGatewayReady, processActiveGatewayPayment, getActiveGatewayDisabledMessage, resetActiveGateway } = usePaymentGateways();
@@ -34,7 +34,7 @@ const viewerGreeting = computed<string>(() => {
   return name ? `Welcome back, ${name}` : 'Welcome';
 });
 const isCheckoutDisabled = computed<boolean>(() => {
-  if (isSubmitting.value || isProcessingOrder.value || isUpdatingCart.value || !selectedPaymentMethodId.value) return true;
+  if (isSubmitting.value || isProcessingOrder.value || isCartMutating.value || !selectedPaymentMethodId.value) return true;
   return !isActiveGatewayReady.value;
 });
 

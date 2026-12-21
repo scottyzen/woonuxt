@@ -597,7 +597,7 @@ export function useCart() {
   });
 
   // Unified cart mutation state for optimistic and non-optimistic flows.
-  const isCartMutating = computed(() => isUpdatingCart.value || optimisticPendingMutations.value > 0);
+  const isCartMutating = computed(() => isUpdatingCart.value || isUpdatingCoupon.value || optimisticPendingMutations.value > 0);
 
   // Check if the billing address is enabled
   const isBillingAddressEnabled = computed(() => (storeSettings.hideBillingAddressForVirtualProducts ? !allProductsAreVirtual.value : true));
