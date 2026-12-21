@@ -7,7 +7,7 @@ type CheckoutOrder = NonNullable<CheckoutMutation['checkout']>;
 export function useCheckout() {
   const nuxtApp = useNuxtApp();
   const { customer, loginUser } = useAuth();
-  const { cart, refreshCart, isUpdatingCart } = useCart();
+  const { cart, refreshCart, isUpdatingCart, pendingShippingUpdates } = useCart();
   const gql = useWooGraphQL();
 
   const resolvePaymentMethodId = (paymentMethod: unknown): string => {
@@ -137,28 +137,18 @@ export function useCheckout() {
 
   // if Country or State are changed, calculate the shipping rates again
   async function updateShippingLocation() {
+    pendingShippingUpdates.value += 1;
     isUpdatingCart.value = true;
 
     try {
-      const locationKeys = ['address1', 'address2', 'city', 'country', 'postcode', 'state'] as const;
-      const isLocationKey = (key: string): boolean => (locationKeys as readonly string[]).includes(key);
-
       const pickLocation = (address: Address | null | undefined): Partial<Address> => {
         if (!address) return {};
         const { address1, address2, city, country, postcode, state } = address;
         return { address1, address2, city, country, postcode, state };
       };
 
-      // Only the location goes to WooCommerce here (a half-typed e-mail would fail validation),
-      // so refreshCart() comes back with the session's names, e-mail and phone, which are empty
-      // for a guest. Keep what the shopper typed in those fields and put it back afterwards.
-      const pickContact = (address: Address | null | undefined): Partial<Address> =>
-        Object.fromEntries(Object.entries(address ?? {}).filter(([key]) => !isLocationKey(key))) as Partial<Address>;
-
       const billingAddress = customer.value?.billing;
       const shippingAddress = orderInput.value.shipToDifferentAddress ? (customer.value?.shipping ?? billingAddress) : billingAddress;
-      const typedBilling = pickContact(customer.value?.billing);
-      const typedShipping = pickContact(customer.value?.shipping);
 
       const { updateCustomer } = await gql.UpdateCustomer({
         input: {
@@ -172,12 +162,10 @@ export function useCheckout() {
       }
 
       await refreshCart();
-
-      if (customer.value?.billing) Object.assign(customer.value.billing, typedBilling);
-      if (customer.value?.shipping) Object.assign(customer.value.shipping, typedShipping);
     } catch (error) {
       console.error('Error updating shipping location:', error);
     } finally {
+      pendingShippingUpdates.value -= 1;
       isUpdatingCart.value = false;
     }
   }
