@@ -197,7 +197,11 @@ pre {
   animation-duration: 200ms;
 }
 
-@keyframes skelaton {
+@keyframes skeleton {
+  0%,
+  100% {
+    background-image: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  }
   0% {
     background-position: 200% 0;
   }
@@ -206,10 +210,16 @@ pre {
   }
 }
 
-img.skeleton {
-  animation: skelaton 2000ms infinite cubic-bezier(0.4, 0, 0.2, 1);
-  background-image: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+.skeleton {
+  /* Limit the shimmer so it won't keep showing through transparent images. */
+  animation: skeleton 2s 2 cubic-bezier(0.4, 0, 0.2, 1);
   background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation-timing-function: step-end;
+  }
 }
 
 .dark input {

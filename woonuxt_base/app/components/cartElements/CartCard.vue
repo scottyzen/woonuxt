@@ -31,7 +31,7 @@ const moveToWishList = () => {
 <template>
   <SwipeCard :disabled="isOptimisticItem" @remove="removeItem">
     <div v-if="productType" class="flex items-center gap-3 group">
-      <NuxtLink :to="productSlug">
+      <NuxtLink :to="productSlug" class="size-16 shrink-0 overflow-hidden rounded-md skeleton">
         <NuxtPicture
           width="64"
           height="64"
@@ -39,7 +39,7 @@ const moveToWishList = () => {
           :alt="productType.image?.altText || productType.name"
           :title="productType.image?.title || productType.name"
           loading="lazy"
-          :img-attrs="{ class: 'w-16 h-16 rounded-md skeleton' }" />
+          :img-attrs="{ class: 'size-full' }" />
       </NuxtLink>
       <div class="flex-1">
         <div class="flex gap-x-2 gap-y-1 flex-wrap items-center">

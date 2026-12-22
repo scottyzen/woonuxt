@@ -187,7 +187,7 @@ onMounted(() => {
               :preload="slideIndex === 0 && isFirstProduct ? { fetchPriority: 'high' } : false"
               :sizes="`sm:${imgWidth / 2}px md:${imgWidth}px`"
               :img-attrs="{
-                class: 'object-cover object-top w-full h-full rounded-lg',
+                class: 'object-cover object-top w-full h-full rounded-lg skeleton',
                 fetchpriority: slideIndex === 0 && isFirstProduct ? 'high' : undefined,
               }" />
           </NuxtLink>
@@ -202,7 +202,7 @@ onMounted(() => {
               :preload="slideIndex === 0 && isFirstProduct ? { fetchPriority: 'high' } : false"
               :sizes="`sm:${imgWidth / 2}px md:${imgWidth}px`"
               :img-attrs="{
-                class: 'object-cover object-top w-full h-full rounded-lg',
+                class: 'object-cover object-top w-full h-full rounded-lg skeleton',
                 fetchpriority: slideIndex === 0 && isFirstProduct ? 'high' : undefined,
               }" />
           </div>
