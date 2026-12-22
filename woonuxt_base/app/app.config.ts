@@ -13,6 +13,7 @@ export default defineAppConfig({
     autoOpenCart: false,
     // cartMode: 'optimistic' updates UI immediately; 'safe' waits for the server response.
     cartMode: 'optimistic',
+    showQuickAdd: true, // Show WooCommerce product card buttons
     showReviews: true,
     showFilters: true,
     showOrderByDropdown: true,

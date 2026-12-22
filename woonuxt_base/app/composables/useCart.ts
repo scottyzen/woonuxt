@@ -1,4 +1,4 @@
-import type { AddToCartInput, ApiResponse, Cart, Customer, PaymentGateways, ProductDetail, SimpleProduct, Variation } from '#types/gql';
+import type { AddToCartInput, ApiResponse, Cart, Customer, PaymentGateways, Product, SimpleProduct, Variation } from '#types/gql';
 import { createEmptyCart, WOO_SESSION_KEY } from '#constants';
 import type { GetCartQuery, GetCartSummaryQuery } from '#gql/default';
 
@@ -35,7 +35,7 @@ export function useCart() {
   type CartNode = NonNullable<NonNullable<Cart['contents']>['nodes']>[number];
   type CartItem = CartNode & { key: string };
   type OptimisticAddPayload = {
-    product: ProductDetail;
+    product: Product;
     variation?: Variation | null;
   };
 
@@ -50,7 +50,7 @@ export function useCart() {
 
   const createOptimisticKey = (): string => `optimistic:${Date.now()}:${crypto.randomUUID()}`;
 
-  const buildOptimisticProductNode = (product: ProductDetail) => ({
+  const buildOptimisticProductNode = (product: Product) => ({
     name: product.name,
     slug: product.slug,
     databaseId: product.databaseId,

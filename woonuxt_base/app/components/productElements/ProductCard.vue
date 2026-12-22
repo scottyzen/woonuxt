@@ -139,7 +139,7 @@ const scrollToSlide = (index: number) => {
 };
 
 const syncActiveSlide = () => {
-  nextTick(() => {
+  return nextTick(() => {
     const activeIndex = activeImageIndex.value;
     if (activeIndex === 0) {
       currentSlide.value = 0;
@@ -157,14 +157,14 @@ const syncActiveSlide = () => {
 };
 
 onMounted(() => {
-  syncActiveSlide();
-
+  const slideSync = syncActiveSlide();
   watch(() => [activeImageIndex.value, sliderImages.value.length], syncActiveSlide);
+  return slideSync;
 });
 </script>
 
 <template>
-  <div class="relative group">
+  <div class="relative group" :class="{ 'flex flex-col': storeSettings.showQuickAdd }">
     <div class="relative block">
       <SaleBadge :node class="absolute z-10 top-2 right-2" />
       <div
@@ -227,5 +227,6 @@ onMounted(() => {
       </NuxtLink>
       <ProductPrice class="text-sm" :sale-price="node.salePrice ?? undefined" :regular-price="node.regularPrice ?? undefined" />
     </div>
+    <LazyProductQuickAdd v-if="storeSettings.showQuickAdd" :product="node" :product-link="productLink" />
   </div>
 </template>

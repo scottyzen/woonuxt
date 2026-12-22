@@ -36,7 +36,6 @@ export default defineNuxtConfig({
         '@stripe/stripe-js/pure',
         '@vueuse/core',
         'graphql-request',
-        'graphql-tag',
         'reka-ui',
         'tailwind-merge',
       ],
@@ -92,7 +91,8 @@ export default defineNuxtConfig({
       navigateFallback: null,
       // Nuxt's optional payload files may not exist for every deployment preset.
       globStrict: false,
-      globPatterns: ['**/*.{js,css,html}', 'logo.svg', 'apple-touch-icon.png'],
+      // Let the browser cache hashed scripts on demand instead of precaching every route.
+      globPatterns: ['**/*.{css,html}', 'logo.svg', 'apple-touch-icon.png'],
     },
   },
 

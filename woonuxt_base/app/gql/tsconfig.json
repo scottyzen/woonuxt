@@ -1,0 +1,6 @@
+{
+  "compilerOptions": {
+    // Drop the SDK's type-only imports so graphql-request stays lazy.
+    "verbatimModuleSyntax": false
+  }
+}

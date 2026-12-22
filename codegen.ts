@@ -51,6 +51,7 @@ const config: CodegenConfig = {
         'typescript-graphql-request',
       ],
       config: {
+        documentMode: 'plainString',
         rawRequest: false,
         useTypeImports: true,
         importSchemaTypesFrom: 'woonuxt_base/app/gql/schema',
