@@ -1,5 +1,5 @@
 <script lang="ts">
-import { createSharedComposable } from '@vueuse/core';
+import { createSharedComposable, whenever } from '@vueuse/core';
 import { ProductTypesEnum, StockStatusEnum } from '#gql/default';
 import type { Product } from '#types/gql';
 
@@ -10,7 +10,7 @@ const useQuickAddCart = createSharedComposable(useCart);
 <script setup lang="ts">
 const { product, productLink } = defineProps<{ product: Product; productLink: string }>();
 const { t } = useI18n();
-const { cart, addToCart, isOptimisticCartMode, isCartMutating } = useQuickAddCart();
+const { cart, cartItemCount, refreshCartIfNeeded, addToCart, isOptimisticCartMode, isCartMutating } = useQuickAddCart();
 const adding = ref(false);
 const loading = computed(() => adding.value && !isOptimisticCartMode.value);
 
@@ -18,22 +18,23 @@ const action = computed(() => {
   const purchasable = 'purchasable' in product && product.purchasable;
   const inStock = product.stockStatus === StockStatusEnum.InStock || product.stockStatus === StockStatusEnum.OnBackorder;
   if (product.type === ProductTypesEnum.Simple && product.databaseId && purchasable && inStock) {
-    return { label: t('shop.addToCart') };
+    return { label: t('shop.addToCart'), soldIndividually: product.soldIndividually };
   }
   if (product.type === ProductTypesEnum.External && 'externalUrl' in product && product.externalUrl && /^https?:\/\//i.test(product.externalUrl)) {
     return { label: product.buttonText || t('shop.buyProduct'), to: product.externalUrl, icon: 'ion:open-outline' };
   }
   if (!product.slug) return null;
 
-  let label = t('shop.readMore');
-  if (product.type === ProductTypesEnum.Variable && purchasable) label = t('shop.selectOptions');
-  if (product.type === ProductTypesEnum.Grouped) label = t('shop.viewProducts');
+  const label = product.type === ProductTypesEnum.Variable && purchasable ? t('shop.selectOptions') : t('shop.readMore');
   return { label, to: productLink, icon: 'ion:chevron-forward-outline' };
 });
 
+whenever(() => action.value?.soldIndividually && cartItemCount.value, refreshCartIfNeeded, { immediate: true });
+
 const disabled = computed(() => {
-  if (!isOptimisticCartMode.value && isCartMutating.value) return true;
-  if (!('soldIndividually' in product && product.soldIndividually)) return false;
+  const single = action.value?.soldIndividually;
+  if ((single || !isOptimisticCartMode.value) && isCartMutating.value) return true;
+  if (!single) return false;
   return cart.value?.contents?.nodes.some((item) => item.product?.node?.databaseId === product.databaseId);
 });
 

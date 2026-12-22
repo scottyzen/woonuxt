@@ -22,6 +22,8 @@ export default defineNuxtConfig({
 
   experimental: {
     appManifest: false,
+    // Prefetch linked pages on hover or focus instead of loading every visible link.
+    defaults: { nuxtLink: { prefetchOn: { visibility: false, interaction: true } } },
     // Preserves the Nuxt SSR context across `await` boundaries in composables (native AsyncLocalStorage-based
     // tracking) so calls like useAuthTokens/useCart/useAuth after an await don't trigger NUXT_E1001 on the server.
     asyncContext: true,
@@ -133,6 +135,12 @@ export default defineNuxtConfig({
   },
 
   hooks: {
+    'build:manifest'(manifest) {
+      // Keep page preloads, but let lazy scripts load when their features are used.
+      for (const chunk of Object.values(manifest)) {
+        if (chunk.resourceType === 'script') chunk.prefetch = false;
+      }
+    },
     'pages:extend'(pages) {
       const addPage = (name: string, path: string, file: string) => {
         pages.push({ name, path, file: resolve(`./app/pages/${file}`) });

@@ -141,9 +141,8 @@ Set `storeSettings.showQuickAdd` to `true` in your child layer's `app/app.config
 
 - **Add to Cart** adds one purchasable simple product using the existing cart mode and auto-open setting. Backorders are supported.
 - **Select options** opens the variable product page with any selected colour preserved.
-- **View products** opens the grouped product page.
 - **Buy product** opens the external product URL and uses the merchant's custom button label when available.
-- **Read more** opens the product page when direct purchase is unavailable.
+- **Read more** opens the product page for grouped products and other items unavailable for direct purchase.
 
 WooNuxt now uses the Nuxt layers feature to make it easy to customize any part of WooNuxt just like you would with a WordPress theme with its child theme.
 
