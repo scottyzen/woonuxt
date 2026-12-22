@@ -284,9 +284,9 @@ The SDK is regenerated automatically before `dev`, `dev:ssl`, `build`, `generate
 
 | Plugin/Software              | Version |
 | ---------------------------- | ------- |
-| WordPress                    | 7.0.1   |
-| WooCommerce                  | 10.9.4  |
-| WPGraphQL                    | 2.26.0  |
+| WordPress                    | 7.2     |
+| WooCommerce                  | 11.4.1  |
+| WPGraphQL                    | 2.32.0  |
 | WooGraphQL                   | 1.0.3   |
 | ~~WPGraphQL CORS~~           | ~~2.1~~ |
 | Headless Login for WPGraphQL | 0.4.4   |
