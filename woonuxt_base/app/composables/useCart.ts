@@ -114,7 +114,8 @@ export function useCart() {
       nodes.unshift(buildOptimisticItem(payload, quantity));
     }
 
-    const itemCount = nodes.reduce((sum, node) => sum + normalizeQuantity(node.quantity), 0);
+    // After a summary-only reload, the existing items aren't in nodes yet.
+    const itemCount = (cart.value?.contents?.itemCount ?? cartItemCount.value) + quantity;
     const productCount = nodes.length;
 
     const nextCart: Cart = {
@@ -138,21 +139,20 @@ export function useCart() {
     const base = getOptimisticBase();
     const nodes = (base.contents?.nodes ?? []).filter((node): node is CartItem => !!node?.key);
     const matchIndex = nodes.findIndex((node) => node.key === key);
-    if (matchIndex < 0) return;
+    const existing = nodes[matchIndex];
+    if (!existing) return;
 
     const safeQuantity = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
     if (safeQuantity === 0) {
       nodes.splice(matchIndex, 1);
     } else {
-      const existing = nodes[matchIndex];
-      if (!existing) return;
       nodes[matchIndex] = {
         ...existing,
         quantity: safeQuantity,
       };
     }
 
-    const itemCount = nodes.reduce((sum, node) => sum + normalizeQuantity(node.quantity, 0), 0);
+    const itemCount = Math.max(0, (base.contents?.itemCount ?? cartItemCount.value) - normalizeQuantity(existing.quantity, 0) + safeQuantity);
     const productCount = nodes.length;
 
     const nextCart: Cart = {
@@ -163,7 +163,7 @@ export function useCart() {
         itemCount,
         productCount,
       },
-      isEmpty: nodes.length === 0,
+      isEmpty: itemCount === 0,
     };
     cart.value = nextCart;
   };
@@ -609,7 +609,9 @@ export function useCart() {
   });
 
   // Unified cart mutation state for optimistic and non-optimistic flows.
-  const isCartMutating = computed(() => isUpdatingCart.value || isUpdatingCoupon.value || optimisticPendingMutations.value > 0 || pendingShippingUpdates.value > 0);
+  const isCartMutating = computed(
+    () => isUpdatingCart.value || isUpdatingCoupon.value || optimisticPendingMutations.value > 0 || pendingShippingUpdates.value > 0,
+  );
 
   // Check if the billing address is enabled
   const isBillingAddressEnabled = computed(() => (storeSettings.hideBillingAddressForVirtualProducts ? !allProductsAreVirtual.value : true));
