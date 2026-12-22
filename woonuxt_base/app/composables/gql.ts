@@ -1,5 +1,5 @@
 import { WOO_SESSION_KEY } from '#constants';
-import { GraphQLClient, type RequestOptions } from 'graphql-request';
+import type { GraphQLClient, RequestOptions } from 'graphql-request';
 import type { Ref } from 'vue';
 import type { AsyncDataOptions } from 'nuxt/app';
 import { getSdk, type Sdk, type SdkFunctionWrapper } from '#gql/default';
@@ -180,12 +180,24 @@ export const useWooGraphQL = (): Sdk => {
   const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const clientConfig = getRuntimeClientConfig();
   const baseHeaders = getBaseHeaders();
-  const client = new GraphQLClient(getGraphQLEndpoint(), {
+  const endpoint = getGraphQLEndpoint();
+  const options = {
     credentials: clientConfig.fetchOptions?.credentials ?? 'include',
     mode: clientConfig.fetchOptions?.mode ?? 'cors',
     headers: baseHeaders,
     fetch: createSessionAwareFetch(headerState),
-  });
+  };
+
+  // The generated SDK only calls request(options). Keep the client and GraphQL parser
+  // out of hydration until this session actually needs to make a request.
+  let client: GraphQLClient | undefined;
+  const lazyClient = {
+    async request(request: RequestOptions) {
+      const { GraphQLClient } = await import('graphql-request');
+      client ??= new GraphQLClient(endpoint, options);
+      return client.request(request);
+    },
+  };
 
   const wrapper: SdkFunctionWrapper = async (action, _operationName, _operationType, _variables) => {
     const revision = sessionRevision.value;
@@ -204,7 +216,7 @@ export const useWooGraphQL = (): Sdk => {
     }
   };
 
-  return getSdk(client, wrapper);
+  return getSdk(lazyClient as GraphQLClient, wrapper);
 };
 
 export const useAsyncGql = <TMethod extends keyof Sdk>(

@@ -112,6 +112,7 @@ export type ProductListItem = ConnectionNode<NonNullable<GetProductsQuery['produ
   ProductImageFields &
   ProductPricingFields &
   ProductReviewFields &
+  ProductStockFields &
   ProductVariationFields & {
     description?: string | null;
     shortDescription?: string | null;

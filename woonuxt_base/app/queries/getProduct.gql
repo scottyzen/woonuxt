@@ -23,6 +23,8 @@ query getProduct($slug: ID!, $frontEndUrl: String = "") {
     ...ExternalProduct
     related(first: 5) {
       nodes {
+        type
+        databaseId
         ...SimpleProduct
         ...VariableProduct
         ...ExternalProduct

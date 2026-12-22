@@ -135,6 +135,15 @@ This is controlled by `storeSettings.initStoreOnUserActionToReduceServerLoad` in
 
 ## How to customize & extend WooNuxt 🎨
 
+### Quick add on product cards
+
+Set `storeSettings.showQuickAdd` to `true` in your child layer's `app/app.config.ts` to show WooCommerce product card buttons. Set it to `false` to hide them.
+
+- **Add to Cart** adds one purchasable simple product using the existing cart mode and auto-open setting. Backorders are supported.
+- **Select options** opens the variable product page with any selected colour preserved.
+- **Buy product** opens the external product URL and uses the merchant's custom button label when available.
+- **Read more** opens the product page for grouped products and other items unavailable for direct purchase.
+
 WooNuxt now uses the Nuxt layers feature to make it easy to customize any part of WooNuxt just like you would with a WordPress theme with its child theme.
 
 Example: create `app/pages/contact.vue` to override the default contact page that comes with WooNuxt. You can do this with any page or component. Think of the `woonuxt_base` folder as the parent theme and the root folder as the child theme.
@@ -177,6 +186,7 @@ Default behavior:
 - Manifest and service-worker defaults are configured in `woonuxt_base/nuxt.config.ts`.
 - `<NuxtPwaManifest />` is mounted in `woonuxt_base/app/app.vue`.
 - The service worker precaches `logo.svg` and `apple-touch-icon.png` from the generated public directory, including child-layer overrides.
+- JavaScript loads on demand and uses the browser’s HTTP cache. The service worker does not guarantee offline access to scripts.
 - Unmatched precache globs produce warnings rather than build errors because Nuxt payload files are not generated for every deployment preset. Set `workbox.globStrict` to `true` to enforce strict matching.
 
 The manifest uses generic WooNuxt branding and is no longer populated from WordPress or app config. Existing stores should set their own name, description, colors and icons in their child-layer config. Page title, description and theme-color metadata continue to use WordPress settings.
