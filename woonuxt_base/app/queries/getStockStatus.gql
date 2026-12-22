@@ -2,11 +2,17 @@ query getStockStatus($slug: ID!) {
   product(id: $slug, idType: SLUG) {
     ... on SimpleProduct {
       stockStatus
+      purchasable
+      soldIndividually
     }
     ... on VariableProduct {
       stockStatus
-      variations {
+      purchasable
+      soldIndividually
+      variations(first: 100) {
         nodes {
+          databaseId
+          purchasable
           stockStatus
         }
       }

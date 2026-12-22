@@ -4,7 +4,7 @@ import type { ExternalProduct, ProductDetail, Variation, VariationAttribute } fr
 
 const route = useRoute();
 const { storeSettings } = useAppConfig();
-const { addToCart, isUpdatingCart, isAddingToCart, isOptimisticCartMode } = useCart();
+const { cart, cartItemCount, refreshCartIfNeeded, addToCart, isUpdatingCart, isAddingToCart, isOptimisticCartMode } = useCart();
 const { frontEndUrl, getErrorMessage } = useHelpers();
 const { t } = useI18n();
 const gql = useWooGraphQL();
@@ -17,7 +17,9 @@ const activeVariation = ref<Variation | null>(null);
 const variation = ref<VariationAttribute[]>([]);
 const attrValues = ref<ProductAttributeInput[]>([]);
 
-const productLoadError = error.value ? getErrorMessage(error.value) || `We couldn't load "${slug}" right now. Please refresh and try again.` : t('shop.productNotFound');
+const productLoadError = error.value
+  ? getErrorMessage(error.value) || `We couldn't load "${slug}" right now. Please refresh and try again.`
+  : t('shop.productNotFound');
 
 const normalizeMatchToken = (value?: string | null): string =>
   (value ?? '')
@@ -188,10 +190,30 @@ const productGallery = computed(() => ({ nodes: product.value?.galleryImages?.no
 const averageRating = computed(() => product.value?.averageRating ?? 0);
 const reviewCount = computed(() => product.value?.reviewCount ?? 0);
 
+const soldIndividually = computed(() => !!product.value && 'soldIndividually' in product.value && product.value.soldIndividually === true);
+
+// A returning shopper may only have a cart count until the drawer is opened.
+watch(
+  [soldIndividually, cartItemCount],
+  ([single, count]) => {
+    if (single && count) refreshCartIfNeeded();
+  },
+  { immediate: true },
+);
+
+const alreadyInCart = computed(() => {
+  if (!soldIndividually.value) return false;
+  return cart.value?.contents?.nodes.some((item) =>
+    activeVariation.value
+      ? item.variation?.node?.databaseId === activeVariation.value.databaseId
+      : item.product?.node?.databaseId === product.value?.databaseId,
+  );
+});
+
 const selectProductInput = computed<AddToCartInput>(() => {
   const input: AddToCartInput = {
     productId: displayProduct.value.databaseId,
-    quantity: quantity.value,
+    quantity: soldIndividually.value ? 1 : quantity.value,
   };
 
   if (activeVariation.value) input.variationId = activeVariation.value.databaseId;
@@ -201,7 +223,7 @@ const selectProductInput = computed<AddToCartInput>(() => {
 });
 
 const handleAddToCart = (): void => {
-  if (!product.value) return;
+  if (!product.value || disabledAddToCart.value) return;
   void addToCart(selectProductInput.value, { product: product.value, variation: activeVariation.value });
 };
 
@@ -233,29 +255,25 @@ const updateSelectedVariations = (variations: VariationAttribute[]): void => {
   }
 };
 
-const mergeLiveStockStatus = (payload: ProductDetail): void => {
-  if (product.value) {
-    product.value = {
-      ...product.value,
-      stockStatus: payload.stockStatus ?? product.value.stockStatus,
-      variations: product.value.variations
-        ? {
-            ...product.value.variations,
-            nodes:
-              product.value.variations.nodes?.map((node, index) => ({
-                ...node,
-                stockStatus: payload.variations?.nodes?.[index]?.stockStatus || node.stockStatus,
-              })) ?? [],
-          }
-        : undefined,
-    };
-  }
-};
-
 const refreshStockStatus = async (): Promise<void> => {
   try {
-    const { product } = await gql.getStockStatus({ slug });
-    if (product) mergeLiveStockStatus(product as ProductDetail);
+    const { product: live } = await gql.getStockStatus({ slug });
+    const current = product.value;
+    if (!live || !current || !('purchasable' in current) || !('purchasable' in live)) return;
+
+    current.stockStatus = live.stockStatus ?? current.stockStatus;
+    current.purchasable = live.purchasable;
+    current.soldIndividually = live.soldIndividually;
+
+    // Update in place so the selected variation also reflects the live response.
+    if (!('variations' in live) || !live.variations) return;
+    const updates = new Map(live.variations.nodes.map((node) => [node.databaseId, node]));
+    for (const node of current.variations?.nodes ?? []) {
+      const update = updates.get(node.databaseId);
+      if (!update) continue;
+      node.stockStatus = update.stockStatus ?? node.stockStatus;
+      node.purchasable = update.purchasable;
+    }
   } catch (error: any) {
     const errorMessage = error?.gqlErrors?.[0]?.message;
     if (errorMessage) console.error(errorMessage);
@@ -275,10 +293,11 @@ const stockStatus = computed(() => {
 
 const disabledAddToCart = computed(() => {
   const canPurchaseWithCurrentStock = stockStatus.value === StockStatusEnum.InStock || stockStatus.value === StockStatusEnum.OnBackorder;
-  const isInvalidType = !displayProduct.value;
-  const isCartUpdating = isOptimisticCartMode.value ? false : isUpdatingCart.value || isAddingToCart.value;
-  const hasValidVariation = !isVariableProduct.value || !!activeVariation.value;
-  return !canPurchaseWithCurrentStock || isCartUpdating || !hasValidVariation || isInvalidType;
+  const current = product.value;
+  if (!current || !('purchasable' in current) || !current.purchasable || alreadyInCart.value) return true;
+  if (isVariableProduct.value && !activeVariation.value?.purchasable) return true;
+  const waitForCart = soldIndividually.value || !isOptimisticCartMode.value;
+  return !canPurchaseWithCurrentStock || (waitForCart && (isUpdatingCart.value || isAddingToCart.value));
 });
 
 const addToCartLoading = computed(() => (isOptimisticCartMode.value ? false : isUpdatingCart.value));
@@ -349,6 +368,7 @@ const addToCartLoading = computed(() => (isOptimisticCartMode.value ? false : is
               v-if="isVariableProduct || isSimpleProduct"
               class="fixed bottom-0 left-0 z-10 flex items-center w-full gap-4 p-4 mt-12 shadow-lg bg-white/90 md:static md:bg-transparent md:p-0 md:shadow-none">
               <input
+                v-if="!soldIndividually"
                 v-model="quantity"
                 type="number"
                 min="1"

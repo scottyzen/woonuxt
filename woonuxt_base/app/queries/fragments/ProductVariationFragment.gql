@@ -7,6 +7,7 @@ fragment ProductVariation on ProductVariation {
   rawSalePrice: salePrice(format: RAW)
   slug
   stockQuantity
+  purchasable
   stockStatus
   hasAttributes
   image {
