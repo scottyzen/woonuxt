@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { whenever } from '@vueuse/core';
 import { StockStatusEnum, ProductTypesEnum, type AddToCartInput, type ProductAttributeInput } from '#gql/default';
 import type { ExternalProduct, ProductDetail, Variation, VariationAttribute } from '#types/gql';
 
@@ -190,25 +191,11 @@ const productGallery = computed(() => ({ nodes: product.value?.galleryImages?.no
 const averageRating = computed(() => product.value?.averageRating ?? 0);
 const reviewCount = computed(() => product.value?.reviewCount ?? 0);
 
-const soldIndividually = computed(() => !!product.value && 'soldIndividually' in product.value && product.value.soldIndividually === true);
+const purchaseDetails = computed(() => (product.value && 'purchasable' in product.value ? product.value : null));
+const soldIndividually = computed(() => purchaseDetails.value?.soldIndividually === true);
 
-// A returning shopper may only have a cart count until the drawer is opened.
-watch(
-  [soldIndividually, cartItemCount],
-  ([single, count]) => {
-    if (single && count) refreshCartIfNeeded();
-  },
-  { immediate: true },
-);
-
-const alreadyInCart = computed(() => {
-  if (!soldIndividually.value) return false;
-  return cart.value?.contents?.nodes.some((item) =>
-    activeVariation.value
-      ? item.variation?.node?.databaseId === activeVariation.value.databaseId
-      : item.product?.node?.databaseId === product.value?.databaseId,
-  );
-});
+// Returning shoppers may only have a cart count until the drawer is opened.
+whenever(() => soldIndividually.value && cartItemCount.value, refreshCartIfNeeded, { immediate: true });
 
 const selectProductInput = computed<AddToCartInput>(() => {
   const input: AddToCartInput = {
@@ -258,8 +245,8 @@ const updateSelectedVariations = (variations: VariationAttribute[]): void => {
 const refreshStockStatus = async (): Promise<void> => {
   try {
     const { product: live } = await gql.getStockStatus({ slug });
-    const current = product.value;
-    if (!live || !current || !('purchasable' in current) || !('purchasable' in live)) return;
+    const current = purchaseDetails.value;
+    if (!current || !live || !('purchasable' in live)) return;
 
     current.stockStatus = live.stockStatus ?? current.stockStatus;
     current.purchasable = live.purchasable;
@@ -293,11 +280,15 @@ const stockStatus = computed(() => {
 
 const disabledAddToCart = computed(() => {
   const canPurchaseWithCurrentStock = stockStatus.value === StockStatusEnum.InStock || stockStatus.value === StockStatusEnum.OnBackorder;
-  const current = product.value;
-  if (!current || !('purchasable' in current) || !current.purchasable || alreadyInCart.value) return true;
+  if (!purchaseDetails.value?.purchasable || !canPurchaseWithCurrentStock) return true;
   if (isVariableProduct.value && !activeVariation.value?.purchasable) return true;
+  if (soldIndividually.value) {
+    const id = displayProduct.value.databaseId;
+    if (cart.value?.contents?.nodes.some((item) => (item.variation?.node?.databaseId ?? item.product?.node?.databaseId) === id)) return true;
+  }
+
   const waitForCart = soldIndividually.value || !isOptimisticCartMode.value;
-  return !canPurchaseWithCurrentStock || (waitForCart && (isUpdatingCart.value || isAddingToCart.value));
+  return waitForCart && (isUpdatingCart.value || isAddingToCart.value);
 });
 
 const addToCartLoading = computed(() => (isOptimisticCartMode.value ? false : isUpdatingCart.value));
