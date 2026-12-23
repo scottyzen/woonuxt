@@ -297,7 +297,7 @@ export const useAuth = () => {
 
       // Navigate now — don't wait for refreshCart() first. refreshCart() can take 1-2s
       // and applyCartSnapshot could restore viewer state if a stale cookie survived.
-      await router.push(router.currentRoute.value.path === '/my-account' ? '/my-account' : '/');
+      await router.push(router.currentRoute.value.path.replace(/\/$/, '') === '/my-account' ? '/my-account' : '/');
 
       // Fire-and-forget: get a fresh anonymous guest cart/session in the background.
       void refreshCart().catch(() => {});
