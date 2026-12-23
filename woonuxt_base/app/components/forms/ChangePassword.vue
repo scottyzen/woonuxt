@@ -70,8 +70,8 @@
 
       <!-- Submit Button -->
       <div class="p-6 pt-4 flex bg-gray-50 rounded-b-lg border-t border-gray-100">
-        <Button :loading="loading" type="submit" class="ml-auto" :class="button.color">
-          {{ button.text }}
+        <Button :loading="loading" type="submit" class="ml-auto">
+          {{ t('account.updatePassword') }}
         </Button>
       </div>
     </form>
@@ -79,13 +79,15 @@
 </template>
 
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
+
 const { viewer, loginUser } = useAuth();
 const { t } = useI18n();
 const gql = useWooGraphQL();
+const { getNoticeMessage } = useHelpers();
 
 const password = ref<{ new: string; confirm: string }>({ new: '', confirm: '' });
 const loading = ref<boolean>(false);
-const button = ref<{ text: string; color: string }>({ text: t('account.updatePassword'), color: 'bg-primary hover:bg-primary-dark' });
 const errorMessage = ref<string>('');
 
 const updatePassword = async () => {
@@ -96,35 +98,28 @@ const updatePassword = async () => {
   }
 
   if (!viewer.value?.id || !viewer.value?.username) {
-    errorMessage.value = t('error.somethingWentWrong');
+    errorMessage.value = t('error.general');
     return;
   }
 
   try {
     loading.value = true;
     const { updateCustomer } = await gql.UpdateCustomer({ input: { id: viewer.value.id, password: password.value.new } });
-    if (updateCustomer) {
-      button.value = { text: t('account.updateSuccess'), color: 'bg-green-500' };
-      const { success, error } = await loginUser({ username: viewer.value.username, password: password.value.new });
-      if (error) {
-        errorMessage.value = error;
-        button.value = { text: t('account.failed'), color: 'bg-red-500' };
-      }
-      if (success) {
-        password.value = { new: '', confirm: '' };
-      }
+    if (!updateCustomer) {
+      errorMessage.value = t('account.failed');
+      return;
+    }
+    const { success, error } = await loginUser({ username: viewer.value.username, password: password.value.new });
+    if (success) {
+      password.value = { new: '', confirm: '' };
+      toast.success(t('account.updateSuccess'));
+    } else {
+      errorMessage.value = error || t('error.general');
     }
   } catch (error) {
-    console.error(error);
-    const gqlError = (error as { gqlErrors?: Array<{ message?: string }> } | null)?.gqlErrors?.[0]?.message;
-    errorMessage.value = gqlError || 'An error occurred. Please try again.';
-    button.value = { text: t('account.failed'), color: 'bg-red-500' };
+    errorMessage.value = getNoticeMessage(error, t('account.failed'));
+  } finally {
+    loading.value = false;
   }
-
-  loading.value = false;
-
-  setTimeout(() => {
-    button.value = { text: t('account.updatePassword'), color: 'bg-primary hover:bg-primary-dark' };
-  }, 2000);
 };
 </script>

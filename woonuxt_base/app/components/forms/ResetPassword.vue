@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
+
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
@@ -48,6 +50,7 @@ const handlePasswordReset = async () => {
       }
     }
 
+    toast.success(t('account.updateSuccess'));
     router.push('/my-account');
   } catch (error: unknown) {
     errorMessage.value = error instanceof Error ? error.message : t('error.general');
@@ -93,7 +96,7 @@ useHead({
 
       <Transition name="scale-y" mode="out-in">
         <div v-if="errorMessage" class="text-sm mb-4">
-          <span class="text-red-500" v-html="errorMessage"></span>
+          <span role="alert" class="text-red-600">{{ errorMessage }}</span>
           <NuxtLink v-if="isInvalidLink" class="underline cursor-pointer pl-1" to="/my-account?action=forgotPassword">{{
             $t('account.requestNewLink')
           }}</NuxtLink>

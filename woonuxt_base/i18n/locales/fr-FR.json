@@ -48,6 +48,7 @@
     "updating": "Mise à jour"
   },
   "account": {
+    "accountId": "Identifiant du compte",
     "changePassword": "Modifier le mot de passe",
     "currentPassword": "Mot de passe actuel",
     "password": "Mot de passe",
@@ -73,6 +74,9 @@
     "accountCreated": "Votre compte a bien été créé.",
     "myAccount": "Mon compte",
     "loginToAccount": "Se connecter à votre compte",
+    "logoutSuccess": "Déconnexion réussie",
+    "logoutUnconfirmed": "Vous êtes déconnecté sur cet appareil. Le serveur n’a pas confirmé la déconnexion.",
+    "loginSuccess": "Connexion réussie",
     "loggingIn": "Connexion...",
     "personalInfo": "Informations personnelles",
     "updating": "Mise à jour",
@@ -109,6 +113,7 @@
     "reviews": "Avis",
     "customerReviews": "Avis clients",
     "noReviews": "Aucun avis pour le moment.",
+    "reviewPending": "Votre avis est en attente de validation.",
     "writeReview": "Rédiger un avis",
     "close": "Fermer",
     "rateReview": "Comment évaluez-vous votre expérience avec ce produit ? Nous visons une expérience 5 étoiles",

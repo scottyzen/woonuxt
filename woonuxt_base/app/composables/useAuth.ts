@@ -1,3 +1,4 @@
+import { toast } from 'vue-sonner';
 import { WOO_SESSION_KEY } from '#constants';
 import type { LoginProviderEnum } from '#gql/default';
 import type {
@@ -33,7 +34,7 @@ const authInitializations = new WeakMap<object, { revision: number; promise: Pro
 export const useAuth = () => {
   const nuxtApp = useNuxtApp();
   const { refreshCart, updateCart } = useCart();
-  const { clearAllCookies, getDomain, getErrorMessage, getSessionCookieOptions } = useHelpers();
+  const { clearAllCookies, getDomain, getErrorMessage, getNoticeMessage, getSessionCookieOptions } = useHelpers();
   const { refreshAuthToken, clearAuthSession, setAuthSessionFromLogin } = useAuthTokens();
   const router = useRouter();
   const gql = useWooGraphQL();
@@ -66,7 +67,7 @@ export const useAuth = () => {
 
   const authError = (error: unknown, fallback?: string): AuthResponse => ({
     success: false,
-    error: getErrorMessage(error) || fallback,
+    error: getNoticeMessage(error, fallback || nuxtApp.$i18n.t('error.general')),
   });
 
   const withAuthTimeout = async <T>(request: Promise<T>): Promise<T> => {
@@ -212,22 +213,22 @@ export const useAuth = () => {
   };
 
   const loadCustomerCollection = async <T>(
-    query: () => Promise<{ customer?: any }>,
-    getNodes: (customer: any) => T[] | null | undefined,
+    query: () => Promise<T[] | null | undefined>,
     assign: (nodes: T[]) => void,
     fallbackError: string,
   ): Promise<ApiResponse<T[]>> => {
     try {
       await refreshAuthToken();
-      const { customer } = await query();
-      if (!customer) return { success: false, error: fallbackError };
-
-      const nodes = getNodes(customer) ?? [];
-      assign(nodes);
-      return { success: true, data: nodes };
-    } catch (error: unknown) {
-      return { success: false, error: getErrorMessage(error) };
+      const nodes = await query();
+      if (nodes) {
+        assign(nodes);
+        return { success: true, data: nodes };
+      }
+    } catch (error) {
+      getErrorMessage(error);
     }
+    if (import.meta.client) toast.error(fallbackError);
+    return { success: false, error: fallbackError };
   };
 
   const navigateToLogin = (currentRoute?: string) => {
@@ -259,6 +260,25 @@ export const useAuth = () => {
         }
         return { success: true };
       } catch (error: unknown) {
+        if (getErrorMessage(error)?.toLowerCase().includes('already logged in')) {
+          try {
+            const { viewer: authenticatedViewer } = await withAuthTimeout(gql.getViewer());
+            if (authenticatedViewer) {
+              updateViewer(authenticatedViewer);
+              authStatus.value = AuthStatus.Authenticated;
+              void refreshCart();
+            }
+            if (viewer.value) {
+              const redirect = handlePostLoginRedirect();
+              if (redirect && typeof redirect.then === 'function') {
+                void redirect.catch((redirectError: unknown) => console.error('Login redirect failed:', redirectError));
+              }
+              return { success: true };
+            }
+          } catch {
+            // Fall through to the normal login error.
+          }
+        }
         return authError(error, LOGIN_ERROR);
       }
     });
@@ -279,12 +299,12 @@ export const useAuth = () => {
 
   const logoutUser = (): Promise<AuthResponse> =>
     withPending(async () => {
-      let errorMsg: string | undefined;
+      let loggedOut = false;
       try {
         const { logout } = await withAuthTimeout(gql.Logout());
-        if (!logout?.success) errorMsg = 'There was an error logging out. Your session was cleared locally.';
+        loggedOut = logout?.success === true;
       } catch (error: unknown) {
-        errorMsg = getErrorMessage(error);
+        getErrorMessage(error);
       }
 
       // Clear all auth/session state synchronously first so the UI updates immediately.
@@ -302,14 +322,20 @@ export const useAuth = () => {
       // Fire-and-forget: get a fresh anonymous guest cart/session in the background.
       void refreshCart().catch(() => {});
 
-      return errorMsg ? { success: false, error: errorMsg } : { success: true };
+      if (!loggedOut) {
+        const error = nuxtApp.$i18n.t('account.logoutUnconfirmed');
+        toast.warning(error);
+        return { success: false, error };
+      }
+      toast.success(nuxtApp.$i18n.t('account.logoutSuccess'));
+      return { success: true };
     });
 
   const registerUser = (userInfo: RegisterCustomerInput): Promise<AuthResponse> =>
     withPending(async () => {
       try {
-        await gql.registerCustomer({ input: userInfo });
-        return { success: true };
+        const { registerCustomer } = await gql.registerCustomer({ input: userInfo });
+        return { success: !!registerCustomer?.customer };
       } catch (error: unknown) {
         return authError(error);
       }
@@ -341,8 +367,10 @@ export const useAuth = () => {
 
   const getOrders = (): Promise<ApiResponse<Order[]>> =>
     loadCustomerCollection(
-      () => gql.getOrders(),
-      (customer) => customer.orders?.nodes,
+      async () => {
+        const { customer } = await gql.getOrders();
+        return customer ? (customer.orders?.nodes ?? []) : null;
+      },
       (nodes) => {
         orders.value = nodes;
       },
@@ -351,8 +379,10 @@ export const useAuth = () => {
 
   const getDownloads = (): Promise<ApiResponse<DownloadableItem[]>> =>
     loadCustomerCollection(
-      () => gql.getDownloads(),
-      (customer) => customer.downloadableItems?.nodes,
+      async () => {
+        const { customer } = await gql.getDownloads();
+        return customer ? (customer.downloadableItems?.nodes ?? []) : null;
+      },
       (nodes) => {
         downloads.value = nodes;
       },

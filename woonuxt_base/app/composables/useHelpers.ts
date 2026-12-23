@@ -296,6 +296,17 @@ export function useHelpers() {
     return errorMessage;
   };
 
+  // Display only structured GraphQL notices. The raw client error can include the entire request.
+  const getNoticeMessage = (error: unknown, fallback: string): string => {
+    const message = getErrorMessage(error);
+    if (!import.meta.client || !message || !isGqlErrorLike(error) || !error.gqlErrors?.some((entry) => entry?.message?.trim() === message)) return fallback;
+
+    const notice = document.createElement('template');
+    notice.innerHTML = message;
+    notice.content.querySelector('a.wc-forward')?.remove();
+    return notice.content.textContent?.trim() || fallback;
+  };
+
   /**
    * Check GraphQL response extensions for authentication errors
    * This handles cases where WordPress returns 403 with valid data but auth errors in extensions.debug
@@ -355,6 +366,7 @@ export function useHelpers() {
     stripHtml,
     getErrorContext,
     getErrorMessage,
+    getNoticeMessage,
     getDomain,
   };
 }

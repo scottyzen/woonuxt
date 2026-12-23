@@ -48,6 +48,7 @@
     "updating": "업데이트 중"
   },
   "account": {
+    "accountId": "계정 ID",
     "changePassword": "비밀번호 변경",
     "currentPassword": "현재 비밀번호",
     "password": "비밀번호",
@@ -74,6 +75,9 @@
     "accountCreated": "계정이 생성되었습니다.",
     "myAccount": "내 계정",
     "loginToAccount": "계정에 로그인",
+    "logoutSuccess": "로그아웃했습니다",
+    "logoutUnconfirmed": "이 기기에서 로그아웃했습니다. 서버에서 로그아웃 여부를 확인할 수 없습니다.",
+    "loginSuccess": "로그인했습니다",
     "loggingIn": "로그인 중입니다...",
     "personalInfo": "개인 정보",
     "updating": "업데이트 중",
@@ -110,6 +114,7 @@
     "reviews": "리뷰",
     "customerReviews": "고객 리뷰",
     "noReviews": "아직 리뷰가 없습니다.",
+    "reviewPending": "리뷰가 승인 대기 중입니다.",
     "writeReview": "리뷰 작성",
     "close": "닫기",
     "rateReview": "이 상품에 대한 경험을 평가해 주세요. 최고의 경험을 드리기 위해 노력하고 있습니다",

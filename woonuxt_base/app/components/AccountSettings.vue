@@ -1,70 +1,19 @@
 <script setup lang="ts">
-const { locale, locales, setLocale } = useI18n();
+import { toast } from 'vue-sonner';
 
-// Settings data - preferences are real, others are mock
-const settings = ref({
-  preferences: {
-    language: locale.value,
-  },
-  notifications: {
-    orderUpdates: true,
-    promotions: false,
-    newsletter: true,
-    priceDrops: true,
-    backInStock: true,
-    smsNotifications: false,
-    emailDigest: 'instant',
-  },
-});
+const { locale, locales, setLocale, t } = useI18n();
+const language = ref(locale.value);
 
-// Map i18n locales to simplified codes for the UI
-const languages = computed(() => {
-  return locales.value.map((loc: any) => ({
-    value: loc.code,
-    label: loc.name,
-  }));
-});
-
-const saving = ref(false);
-const successMessage = ref(false);
-
-// Watch for language changes and apply immediately
-watch(
-  () => settings.value.preferences.language,
-  async (newLanguage) => {
-    if (newLanguage !== locale.value) {
-      await setLocale(newLanguage);
-    }
-  },
-);
-
-const saveSettings = async () => {
-  saving.value = true;
-
-  // Apply language
-  if (settings.value.preferences.language !== locale.value) {
-    await setLocale(settings.value.preferences.language);
+watch(language, async (value) => {
+  if (value === locale.value) return;
+  try {
+    await setLocale(value);
+    toast.success(t('account.updateSuccess'));
+  } catch {
+    language.value = locale.value;
+    toast.error(t('account.failed'));
   }
-
-  // Simulate saving other settings (notifications, privacy)
-  // In production, these would be saved to backend via GraphQL
-  await new Promise((resolve) => setTimeout(resolve, 800));
-
-  saving.value = false;
-  successMessage.value = true;
-
-  // Hide success message after 3 seconds
-  setTimeout(() => {
-    successMessage.value = false;
-  }, 3000);
-};
-
-const deleteAccount = () => {
-  if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
-    // In production, this would call a GraphQL mutation or REST API endpoint
-    alert('Account deletion would be processed here. This requires custom backend implementation.');
-  }
-};
+});
 </script>
 
 <template>
@@ -72,10 +21,10 @@ const deleteAccount = () => {
     <!-- Page Header -->
     <div class="mb-8">
       <h1 class="text-3xl font-bold text-gray-900 mb-2">Settings</h1>
-      <p class="text-gray-600">Manage your preferences, notifications, and privacy settings</p>
+      <p class="text-gray-600">Manage your language preferences</p>
     </div>
 
-    <form class="space-y-6 wn-form" @submit.prevent="saveSettings">
+    <div class="wn-form">
       <!-- Preferences Section -->
       <div class="bg-white rounded-lg shadow-xs border border-gray-100">
         <div class="p-6 md:px-8 pb-4 border-b border-gray-100">
@@ -86,13 +35,13 @@ const deleteAccount = () => {
           <!-- Language -->
           <div class="space-y-2">
             <label for="language" class="block text-sm font-medium text-gray-700">Language</label>
-            <select id="language" v-model="settings.preferences.language">
-              <option v-for="lang in languages" :key="lang.value" :value="lang.value">{{ lang.label }}</option>
+            <select id="language" v-model="language">
+              <option v-for="lang in locales" :key="lang.code" :value="lang.code">{{ lang.name }}</option>
             </select>
           </div>
         </div>
       </div>
-    </form>
+    </div>
 
     <!-- Danger Zone -->
     <div class="mt-12 bg-white rounded-lg shadow-xs border border-red-200 overflow-hidden">
@@ -112,7 +61,7 @@ const deleteAccount = () => {
               </p>
             </div>
           </div>
-          <Button variant="danger" type="button" icon="ion:trash-outline" @click="deleteAccount"> Delete </Button>
+          <Button variant="danger" type="button" icon="ion:trash-outline" @click="toast.info('Account deletion is currently unavailable.')"> Delete </Button>
         </div>
       </div>
     </div>

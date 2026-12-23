@@ -49,10 +49,6 @@
           :autocomplete="formView === FormView.LOGIN ? 'current-password' : 'new-password'"
           :required="true" />
       </div>
-      <Transition name="scale-y" mode="out-in">
-        <div v-if="message" class="my-4 text-sm text-green-500">{{ message }}</div>
-      </Transition>
-
       <!-- Login button -->
       <Button :loading="isPending" type="submit" class="my-6 text-lg">
         {{ buttonText }}
@@ -68,12 +64,13 @@
     </div>
 
     <Transition name="scale-y" mode="out-in">
-      <div v-if="errorMessage" class="my-4 text-sm text-red-500">{{ errorMessage }}</div>
+      <div v-if="errorMessage" role="alert" class="my-4 text-sm text-red-600">{{ errorMessage }}</div>
     </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
 import type { UserInfo } from '#types/gql';
 
 const { t } = useI18n();
@@ -88,83 +85,45 @@ enum FormView {
 }
 
 const userInfo = ref<UserInfo>({ email: '', password: '', username: '' });
-const formView = ref<FormView>(FormView.LOGIN);
-const message = ref<string>('');
-const errorMessage = ref<string>('');
-
-const updateFormView = () => {
-  // Reset error message on view change
-  errorMessage.value = '';
-
-  if (route.query.action === FormView.FORGOT_PASSWORD) {
-    formView.value = FormView.FORGOT_PASSWORD;
-  } else if (route.query.action === FormView.REGISTER) {
-    formView.value = FormView.REGISTER;
-  } else {
-    formView.value = FormView.LOGIN;
-  }
-};
-watch(route, updateFormView, { immediate: true });
-
-const login = async (userInfo: UserInfo) => {
-  const { success, error } = await loginUser(userInfo);
-  switch (error) {
-    case 'invalid_username':
-      errorMessage.value = t('error.invalidUsername');
-      break;
-    case 'incorrect_password':
-      errorMessage.value = t('error.incorrectPassword');
-      break;
-    default:
-      errorMessage.value = error ?? '';
-      break;
-  }
-
-  if (success) {
-    errorMessage.value = '';
-    message.value = t('account.loggingIn');
-  }
-};
+const formView = computed(() => {
+  const action = route.query.action;
+  return action === FormView.REGISTER || action === FormView.FORGOT_PASSWORD ? action : FormView.LOGIN;
+});
+const errorMessage = ref('');
+watch(formView, () => (errorMessage.value = ''));
 
 const handleFormSubmit = async (userInfo: UserInfo) => {
-  if (formView.value === FormView.REGISTER) {
+  errorMessage.value = '';
+  if (formView.value === FormView.FORGOT_PASSWORD) {
+    const { success, error } = await sendResetPasswordEmail({ username: userInfo.email });
+    if (success) toast.info(t('account.ifRegistered'), { duration: 8000 });
+    else errorMessage.value = error || t('error.general');
+    return;
+  }
+
+  const registering = formView.value === FormView.REGISTER;
+  if (registering) {
     const { success, error } = await registerUser(userInfo);
-    if (success) {
-      errorMessage.value = '';
-      message.value = t('account.accountCreated') + ' ' + t('account.loggingIn');
-      setTimeout(() => {
-        login(userInfo);
-      }, 2000);
-    } else {
-      errorMessage.value = error ?? '';
+    if (!success) {
+      errorMessage.value = error || t('error.general');
+      return;
     }
-  } else if (formView.value === FormView.FORGOT_PASSWORD) {
-    resetPassword(userInfo);
-  } else {
-    login(userInfo);
+    toast.success(t('account.accountCreated'));
   }
-};
 
-const resetPassword = async (userInfo: UserInfo) => {
-  const { success, error } = await sendResetPasswordEmail({ username: userInfo.email });
+  const { success, error } = await loginUser(userInfo);
   if (success) {
-    errorMessage.value = '';
-    message.value = t('account.ifRegistered');
-  } else {
-    errorMessage.value = error ?? '';
+    if (!registering) toast.success(t('account.loginSuccess'));
+    return;
   }
+
+  if (registering) await router.replace({ query: {} });
+  if (error === 'invalid_username') errorMessage.value = t('error.invalidUsername');
+  else if (error === 'incorrect_password') errorMessage.value = t('error.incorrectPassword');
+  else errorMessage.value = error || t('error.general');
 };
 
-const navigate = (view: FormView) => {
-  formView.value = view;
-  if (view === FormView.FORGOT_PASSWORD) {
-    router.push({ query: { action: 'forgotPassword' } });
-  } else if (view === FormView.REGISTER) {
-    router.push({ query: { action: 'register' } });
-  } else {
-    router.push({ query: {} });
-  }
-};
+const navigate = (view: FormView) => router.push({ query: view === FormView.LOGIN ? {} : { action: view } });
 
 const formTitle = computed(() => {
   if (formView.value === FormView.LOGIN) {
