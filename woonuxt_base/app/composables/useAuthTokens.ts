@@ -1,5 +1,6 @@
 import { WOO_SESSION_KEY } from '#constants';
 import type { LoginSession } from '#types/gql';
+import type { Ref } from 'vue';
 
 const REFRESH_TOKEN_COOKIE = 'auth-refresh-token';
 const AUTH_TOKEN_COOKIE = 'auth-token';
@@ -8,6 +9,7 @@ const REFRESH_BUFFER_SECONDS = 60;
 const REFRESH_REQUEST_TIMEOUT_MS = 5000;
 
 const authTokenRefreshes = new WeakMap<object, { revision: number; promise: Promise<boolean> }>();
+const authCookiesByApp = new WeakMap<object, { authTokenCookie: Ref<string | null>; refreshToken: Ref<string | null>; legacyGqlToken: Ref<string | null> }>();
 
 const parseJwtExpiry = (token?: string | null): number => {
   if (!token) return 0;
@@ -30,9 +32,18 @@ export const useAuthTokens = () => {
   const runtimeConfig = useRuntimeConfig();
   const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const authToken = useState<string | null>('authToken', () => null);
-  const authTokenCookie = useCookie<string | null>(AUTH_TOKEN_COOKIE, getSessionCookieOptions());
-  const refreshToken = useCookie<string | null>(REFRESH_TOKEN_COOKIE, getSessionCookieOptions());
-  const legacyGqlToken = useCookie<string | null>(LEGACY_GQL_TOKEN_COOKIE, getSessionCookieOptions());
+  // useCookie creates independent refs. Share them within this Nuxt app so a
+  // request using an older composable instance cannot restore cleared tokens.
+  let cookies = authCookiesByApp.get(nuxtApp);
+  if (!cookies) {
+    cookies = {
+      authTokenCookie: useCookie<string | null>(AUTH_TOKEN_COOKIE, getSessionCookieOptions()),
+      refreshToken: useCookie<string | null>(REFRESH_TOKEN_COOKIE, getSessionCookieOptions()),
+      legacyGqlToken: useCookie<string | null>(LEGACY_GQL_TOKEN_COOKIE, getSessionCookieOptions()),
+    };
+    authCookiesByApp.set(nuxtApp, cookies);
+  }
+  const { authTokenCookie, refreshToken, legacyGqlToken } = cookies;
 
   const now = () => Math.floor(Date.now() / 1000);
 
