@@ -3,6 +3,7 @@ import {ref, computed, onMounted, onUnmounted, watch, watchEffect, nextTick} fro
 import VueTurnstile from 'vue-turnstile';
 import {convertToCAD} from '~/utils/priceConverter';
 import {getSafeErrorLogDetails, getSafePaymentErrorMessage} from '#shared/utils/publicErrorMessages.mjs';
+import {isForeignCurrencyTotal} from '#shared/utils/cartCurrency.mjs';
 
 const {t} = useI18n();
 const {query} = useRoute();
@@ -376,6 +377,13 @@ const payNow = async () => {
             paymentError.value = "We couldn't confirm your shipping option. Please choose a shipping option and try again.";
             throw new Error(paymentError.value);
           }
+        }
+
+        // Helcim is always charged in CAD with the cart's plain number, so a cart priced in another currency
+        // (non-Canadian shipping address) would be charged the wrong amount. Stop before the card is touched.
+        if (isForeignCurrencyTotal(cart.value?.total)) {
+          paymentError.value = t('messages.shop.canadaOnlyPayment');
+          throw new Error(paymentError.value);
         }
 
         // Trigger Helcim payment process

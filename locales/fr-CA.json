@@ -118,6 +118,7 @@
       "rating": "Note | Notes",
       "cart": "Panier",
       "cartEmpty": "Votre panier est vide.",
+      "canadaOnlyPayment": "Cette boutique accepte les paiements en dollars canadiens pour les adresses canadiennes seulement. Pour les autres pays, visitez proskatersplace.com.",
       "cartLoadError": "Impossible d'actualiser votre panier. Votre dernière modification est toujours enregistrée.",
       "addProductsInYourCart": "Veuillez ajouter des produits à votre panier.",
       "browseOurProducts": "Parcourez nos produits",

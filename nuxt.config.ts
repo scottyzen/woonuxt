@@ -56,7 +56,10 @@ if (BUILD_ID === 'dev') {
 }
 
 /** KV-backed route cache, scoped to this deployment. See BUILD_ID above. */
-const kvCache = (maxAge: number) => ({maxAge, base: 'cache', integrity: BUILD_ID});
+// `swr: false` is what makes the integrity check above effective. Nitro defaults it to true, which hands the FIRST visitor
+// after a deploy the old build's HTML (its CSS/JS now 404) and only re-renders in the background. Off, a mismatched entry
+// is re-rendered before responding, and KV entries also get a TTL. Browser caching: server/plugins/html-cache-control.ts.
+const kvCache = (maxAge: number) => ({maxAge, base: 'cache', integrity: BUILD_ID, swr: false});
 
 // data/category-routes.json is regenerated from the live WooCommerce list, which still includes the
 // retired departments, so filter here too in case the committed file predates a retirement.

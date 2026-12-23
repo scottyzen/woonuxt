@@ -48,6 +48,7 @@ on:
     types: [completed]
   deployment_status:
   schedule:
+    - cron: '15 8 * * *'
     - cron: '45 9 * * *'
   workflow_dispatch:
     inputs:
@@ -69,7 +70,10 @@ env:
   SITE_URL: https://proskatersplace.ca
   # A prod build writes latest.json at build start and promotes ~20 min later;
   # anything older than this did not just deploy.
-  MAX_BUILD_AGE_MINUTES: 120
+  # The nightly feed deploy (~07:25 UTC) sends no usable check_run, so the scheduled runs are what warm it. At 120 they
+  # always found the build "too old" and warmed nothing from 2026-12-09 to 12-23. One day is safe: the dedupe marker
+  # still limits warming to once per build.
+  MAX_BUILD_AGE_MINUTES: 1500
 
 jobs:
   warm:

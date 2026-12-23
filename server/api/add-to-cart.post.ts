@@ -5,92 +5,119 @@
  * from WordPress/Cloudflare security blocking client-side GraphQL calls.
  */
 
-import {normalizeWooCommerceSessionToken, sendWithWooSessionRecovery} from '../utils/woocommerceSession.mjs';
+import {ensureCanadianCart, normalizeWooCommerceSessionToken, sendWithWooSessionRecovery} from '../utils/woocommerceSession.mjs';
 import {forgetWooSessionCookies} from '../utils/wooSessionCookies';
 import {getSafeCartErrorMessage, getSafeErrorLogDetails} from '#shared/utils/publicErrorMessages.mjs';
 import {isWooSessionTokenError} from '#shared/utils/wooSession.mjs';
+import {isForeignCurrencyTotal} from '#shared/utils/cartCurrency.mjs';
 
 // Cart.feeTax/feeTotal are not selected: WPGraphQL for eCommerce 1.0 deprecated them ("Always null") and nothing read them.
+const CART_FIELDS = `
+  contents {
+    itemCount
+    nodes {
+      key
+      product {
+        node {
+          id
+          databaseId
+          name
+          slug
+          type
+          image {
+            id
+            sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
+            altText
+          }
+          ... on SimpleProduct {
+            price
+            regularPrice
+            soldIndividually
+          }
+          ... on VariableProduct {
+            price
+            regularPrice
+            soldIndividually
+          }
+        }
+      }
+      variation {
+        node {
+          id
+          databaseId
+          name
+          slug
+          image {
+            id
+            sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
+            altText
+          }
+          price
+          regularPrice
+        }
+      }
+      quantity
+      total
+      subtotal
+      subtotalTax
+    }
+  }
+  appliedCoupons {
+    code
+    discountAmount
+    discountTax
+  }
+  needsShippingAddress
+  availableShippingMethods {
+    packageDetails
+    supportsShippingCalculator
+    rates {
+      id
+      instanceId
+      methodId
+      label
+      cost
+    }
+  }
+  subtotal
+  subtotalTax
+  contentsTax
+  shippingTax
+  shippingTotal
+  total
+  rawTotal: total(format: RAW)
+  totalTax
+  discountTax
+  discountTotal
+`;
+
 const ADD_TO_CART_MUTATION = `
   mutation addToCart($input: AddToCartInput!) {
     addToCart(input: $input) {
-      cart {
-        contents {
-          itemCount
-          nodes {
-            key
-            product {
-              node {
-                id
-                databaseId
-                name
-                slug
-                type
-                image {
-                  id
-                  sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
-                  altText
-                }
-                ... on SimpleProduct {
-                  price
-                  regularPrice
-                  soldIndividually
-                }
-                ... on VariableProduct {
-                  price
-                  regularPrice
-                  soldIndividually
-                }
-              }
-            }
-            variation {
-              node {
-                id
-                databaseId
-                name
-                slug
-                image {
-                  id
-                  sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
-                  altText
-                }
-                price
-                regularPrice
-              }
-            }
-            quantity
-            total
-            subtotal
-            subtotalTax
-          }
+      cart {${CART_FIELDS}}
+    }
+  }
+`;
+
+// Separate requests on purpose: WooCommerce picks the price zone once per request, before the mutation runs.
+const SET_CANADA_MUTATION = `
+  mutation setCanada {
+    updateCustomer(input: {shipping: {country: CA}, billing: {country: CA}}) {
+      customer {
+        shipping {
+          country
         }
-        appliedCoupons {
-          code
-          discountAmount
-          discountTax
-        }
-        needsShippingAddress
-        availableShippingMethods {
-          packageDetails
-          supportsShippingCalculator
-          rates {
-            id
-            instanceId
-            methodId
-            label
-            cost
-          }
-        }
-        subtotal
-        subtotalTax
-        contentsTax
-        shippingTax
-        shippingTotal
-        total
-        rawTotal: total(format: RAW)
-        totalTax
-        discountTax
-        discountTotal
+      }
+    }
+  }
+`;
+const CART_QUERY = `
+  query cartAfterCurrencyFix {
+    cart {${CART_FIELDS}}
+    customer {
+      shipping {
+        country
+        postcode
       }
     }
   }
@@ -135,22 +162,16 @@ export default defineEventHandler(async (event) => {
   };
 
   try {
-    const sendAddToCart = async (token: string | null) => {
-      const upstreamResponse = await $fetch.raw<{
-        data?: {
-          addToCart?: {
-            cart?: any;
-            cartItem?: any;
-          };
-        };
-        errors?: Array<{message: string}>;
-      }>(gqlHost, {
+    const sendToWooCommerce = async (token: string | null, requestBody: {query: string; variables?: Record<string, unknown>}) => {
+      const upstreamResponse = await $fetch.raw<{data?: Record<string, any>; errors?: Array<{message: string}>}>(gqlHost, {
         method: 'POST',
         headers: token ? {...headers, 'woocommerce-session': `Session ${token}`} : headers,
-        body: {query: ADD_TO_CART_MUTATION, variables},
+        body: requestBody,
       });
       return {body: upstreamResponse._data, issuedToken: normalizeWooCommerceSessionToken(upstreamResponse.headers.get('woocommerce-session'))};
     };
+
+    const sendAddToCart = (token: string | null) => sendToWooCommerce(token, {query: ADD_TO_CART_MUTATION, variables});
 
     const storedSessionToken = parseCookies(event)['woocommerce-session'] || null;
 
@@ -169,11 +190,18 @@ export default defineEventHandler(async (event) => {
 
     // Guest: a token WooGraphQL no longer accepts (every 0.21.1 token after the 1.0 upgrade) fails before the item is
     // added; the add is repeated once on the session WooGraphQL issued in that same response.
+    const added = await sendWithWooSessionRecovery({
+      sessionToken: storedSessionToken,
+      send: sendAddToCart,
+      isStaleSessionError: isWooSessionTokenError,
+    });
     return finishAddToCart(
-      await sendWithWooSessionRecovery({
-        sessionToken: storedSessionToken,
-        send: sendAddToCart,
-        isStaleSessionError: isWooSessionTokenError,
+      await ensureCanadianCart({
+        result: added,
+        sessionToken: added.sessionToken || storedSessionToken,
+        isForeignCurrencyTotal,
+        readCart: (token: string | null) => sendToWooCommerce(token, {query: CART_QUERY}),
+        setCanada: (token: string | null) => sendToWooCommerce(token, {query: SET_CANADA_MUTATION}),
       }),
     );
   } catch (error: any) {

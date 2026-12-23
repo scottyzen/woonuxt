@@ -1,7 +1,12 @@
 <script setup lang="ts">
 // Root override of woonuxt_base/app/components/shopElements/Cart.vue (the slide-over drawer —
-// there is no cart page on this store). Identical to the base plus the upsell notices.
+// there is no cart page on this store). Identical to the base plus the upsell notices and a CAD total.
+import {formatWooPriceForDisplay} from '~/utils/priceConverter';
+
 const { cart, toggleCart, isUpdatingCart } = useCart();
+const { exchangeRate } = useExchangeRate();
+// CAD totals pass through unchanged; only a "US$" total is converted, as the checkout summary already does.
+const checkoutTotal = computed(() => formatWooPriceForDisplay(cart.value?.total, exchangeRate.value));
 </script>
 
 <template>
@@ -26,7 +31,7 @@ const { cart, toggleCart, isUpdatingCart } = useCart();
             to="/checkout"
             @click.prevent="toggleCart()">
             <span class="mx-2">{{ $t('messages.shop.checkout') }}</span>
-            <span v-html="cart.total" />
+            <span>{{ checkoutTotal }}</span>
           </NuxtLink>
         </div>
       </template>

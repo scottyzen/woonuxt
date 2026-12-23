@@ -28,3 +28,43 @@ export async function sendWithWooSessionRecovery({sessionToken, send, isStaleSes
   const retry = await send(first.issuedToken || null);
   return {body: retry.body, sessionToken: retry.issuedToken || first.issuedToken || null, sessionWasReset: true};
 }
+
+/**
+ * Makes sure a guest cart on the .ca store is priced in CAD.
+ *
+ * These calls reach WooCommerce from Cloudflare's servers, so for a guest with no saved country it geolocates
+ * Cloudflare and can price the cart as US ("US$59.94", 2026-12-23). When that happens, Canada is saved on the session
+ * and the cart is read again. A shopper who entered an address keeps their country; checkout handles that case.
+ *
+ * Never throws: the item is already in the cart, so a failed correction returns the original result.
+ *
+ * @param {object} options
+ * @param {{body: any, sessionToken: string | null, sessionWasReset: boolean}} options.result
+ * @param {string | null} options.sessionToken Token that owns the cart.
+ * @param {(cartTotal: string | null | undefined) => boolean} options.isForeignCurrencyTotal
+ * @param {(token: string | null) => Promise<{body: any, issuedToken: string | null}>} options.readCart
+ * @param {(token: string | null) => Promise<{body: any, issuedToken: string | null}>} options.setCanada
+ */
+export async function ensureCanadianCart({result, sessionToken, isForeignCurrencyTotal, readCart, setCanada}) {
+  if (!sessionToken || !isForeignCurrencyTotal(result.body?.data?.addToCart?.cart?.total)) return result;
+
+  try {
+    let token = sessionToken;
+    const before = await readCart(token);
+    token = before.issuedToken || token;
+    if (before.body?.data?.customer?.shipping?.postcode) return result;
+
+    const update = await setCanada(token);
+    token = update.issuedToken || token;
+    if (update.body?.errors?.length) return result;
+
+    const after = await readCart(token);
+    token = after.issuedToken || token;
+    const cart = after.body?.data?.cart;
+    if (!cart || isForeignCurrencyTotal(cart.total)) return result;
+
+    return {...result, sessionToken: token, body: {data: {addToCart: {cart}}}};
+  } catch {
+    return result;
+  }
+}
