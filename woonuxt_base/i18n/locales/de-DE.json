@@ -48,6 +48,7 @@
     "updating": "Aktualisierung"
   },
   "account": {
+    "accountId": "Konto-ID",
     "changePassword": "Passwort ändern",
     "currentPassword": "Aktuelles Passwort",
     "password": "Passwort",

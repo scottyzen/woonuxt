@@ -48,6 +48,7 @@
     "updating": "Bezig met bijwerken"
   },
   "account": {
+    "accountId": "Account-ID",
     "changePassword": "Wachtwoord wijzigen",
     "currentPassword": "Huidig wachtwoord",
     "password": "Wachtwoord",

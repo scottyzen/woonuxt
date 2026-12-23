@@ -47,6 +47,7 @@
     "updating": "Atualizando"
   },
   "account": {
+    "accountId": "ID da conta",
     "changePassword": "Alterar Senha",
     "currentPassword": "Senha Atual",
     "password": "Senha",

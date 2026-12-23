@@ -48,6 +48,7 @@
     "updating": "업데이트 중"
   },
   "account": {
+    "accountId": "계정 ID",
     "changePassword": "비밀번호 변경",
     "currentPassword": "현재 비밀번호",
     "password": "비밀번호",

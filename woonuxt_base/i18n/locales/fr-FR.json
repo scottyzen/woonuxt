@@ -48,6 +48,7 @@
     "updating": "Mise à jour"
   },
   "account": {
+    "accountId": "Identifiant du compte",
     "changePassword": "Modifier le mot de passe",
     "currentPassword": "Mot de passe actuel",
     "password": "Mot de passe",
