@@ -95,8 +95,21 @@ Cloudflare rule, and page content, URLs and canonicals did not change.
 
 ### Still open
 
-- No alert yet when the PHP workers run out.
+- The email alert below runs on the server itself, so it cannot report the whole server being down. That needs an
+  outside uptime check.
 - Signed-in shoppers with a saved US address still see USD on .ca until they enter a Canadian address; checkout will not charge them.
+
+## Email alerts
+
+`/etc/cron.d/psp-health-alert` checks every minute and emails the address in `/etc/psp-health-alert.to` when requests are stuck waiting for
+PHP workers (or PHP is not running), when the worker limit is reached, when the PHP cache is over 90% full, and when a jam
+is over. It only reads; it never restarts anything. Source: `wordpress/server/health-alert/`.
+
+```bash
+sudo psp-health-alert.py --show    # current readings, sends nothing
+sudo psp-health-alert.py --test    # sends a test email
+sudo rm /etc/cron.d/psp-health-alert   # turn off
+```
 
 ## If it happens again
 

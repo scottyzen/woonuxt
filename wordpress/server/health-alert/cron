@@ -1,0 +1,2 @@
+# Emails when PROD runs out of PHP workers or PHP cache. Turn off: delete this file.
+* * * * * root /usr/bin/flock -n /run/psp-health-alert.lock /usr/bin/timeout 55 /usr/bin/python3 /usr/local/sbin/psp-health-alert.py 2>&1 | /usr/bin/logger -t psp-health-alert
