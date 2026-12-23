@@ -69,6 +69,8 @@ back to a full page load, where the check can be completed. Filter requests reac
    no longer existed, and their browser could keep it for 3 days (7 for categories).
    - `kvCache` sets `swr: false`, so an old-build page is rebuilt before it is sent.
    - `server/plugins/html-cache-control.ts` makes browsers check for a fresh page every time.
+   - Pages already saved in shoppers' browsers ask for an old entry script. `public/_nuxt/n4blsqm9.js` and `lYlBl39F.js` now
+     answer at those addresses and reload the page once. Remove them after 15 Jan 2027.
    - The cache warmer had warmed nothing since 9 Dec because of its 120-minute age limit; it now accepts the nightly build.
 2. **USD total on the Checkout button.** `/api/add-to-cart` calls WooCommerce from Cloudflare's servers. For a guest with
    no saved country, WooCommerce located Cloudflare and priced the cart as US.
