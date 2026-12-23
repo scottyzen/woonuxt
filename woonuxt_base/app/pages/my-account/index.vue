@@ -82,7 +82,12 @@ useSeoMeta({
             </NuxtLink>
           </nav>
 
-          <Button class="w-full mt-2" icon="ion:log-out" :loading="isPending" @click="logoutUser">
+          <Button
+            class="w-full mt-2 border border-red-700 bg-red-700 text-white hover:border-red-800 hover:bg-red-800 focus:ring-red-500"
+            variant="ghost"
+            icon="ion:log-out"
+            :loading="isPending"
+            @click="logoutUser">
             {{ $t('account.logout') }}
           </Button>
         </aside>
