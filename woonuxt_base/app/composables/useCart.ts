@@ -1,3 +1,4 @@
+import { toast } from 'vue-sonner';
 import type { AddToCartInput, ApiResponse, Cart, Customer, PaymentGateways, Product, SimpleProduct, Variation } from '#types/gql';
 import { createEmptyCart, WOO_SESSION_KEY } from '#constants';
 import type { GetCartQuery, GetCartSummaryQuery } from '#gql/default';
@@ -19,7 +20,6 @@ export function useCart() {
 
   const sessionRevision = useState<number>('woonuxt:sessionRevision', () => 0);
   const cart = useState<Cart | null>('cart', () => null);
-  const cartError = useState('cartError', () => '');
   const isShowingCart = useState<boolean>('isShowingCart', () => false);
   const isUpdatingCart = useState<boolean>('isUpdatingCart', () => false);
   const pendingShippingUpdates = useState<number>('checkout:pendingShippingUpdates', () => 0);
@@ -30,8 +30,16 @@ export function useCart() {
   const optimisticHadError = useState<boolean>('optimisticHadError', () => false);
   const cartItemCount = useState<number>('cartItemCount', () => 0);
   const paymentGateways = useState<PaymentGateways | null>('paymentGateways', () => null);
-  const { getDomain, getErrorContext, getErrorMessage, getSessionCookieOptions } = useHelpers();
+  const { getDomain, getErrorContext, getErrorMessage, getNoticeMessage, getSessionCookieOptions } = useHelpers();
   const gql = useWooGraphQL();
+
+  const cartMessage = (error: unknown) => getNoticeMessage(error, nuxtApp.$i18n.t('error.general'));
+  const showCartError = (error: unknown, ignoreEmptyCart = false) => {
+    if (!import.meta.client) return;
+    const message = cartMessage(error);
+    if (ignoreEmptyCart && message.toLowerCase().includes('cart is empty')) return;
+    toast.error(message, { id: 'cart-error', duration: 7000 });
+  };
 
   type CartNode = NonNullable<NonNullable<Cart['contents']>['nodes']>[number];
   type CartItem = CartNode & { key: string };
@@ -183,7 +191,6 @@ export function useCart() {
   };
 
   const enqueueCartMutation = (fn: () => Promise<Cart | null>, optimistic: boolean): Promise<void> => {
-    cartError.value = '';
     const run = cartMutationQueue
       .catch(() => {})
       .then(async () => {
@@ -195,14 +202,6 @@ export function useCart() {
             cart.value = nextCart;
           }
         } catch (error: unknown) {
-          const message = getErrorMessage(error);
-          if (import.meta.client) {
-            // WooCommerce notices include HTML entities and a link to the WordPress cart.
-            const notice = document.createElement('template');
-            if (error && typeof error === 'object' && 'gqlErrors' in error) notice.innerHTML = message ?? '';
-            notice.content.querySelector('a.wc-forward')?.remove();
-            cartError.value = notice.content.textContent?.trim() || nuxtApp.$i18n.t('error.general');
-          }
           if (optimistic) optimisticHadError.value = true;
           throw error;
         }
@@ -216,7 +215,7 @@ export function useCart() {
     applyLocal();
     optimisticPendingMutations.value += 1;
     void enqueueCartMutation(mutation, true)
-      .catch(() => {})
+      .catch(showCartError)
       .finally(async () => {
         optimisticPendingMutations.value = Math.max(0, optimisticPendingMutations.value - 1);
         await finalizeOptimisticMutations();
@@ -482,7 +481,7 @@ export function useCart() {
       // Auto open the cart when an item is added to the cart if the setting is enabled
       if (!canOptimistic && storeSettings.autoOpenCart && !isShowingCart.value) toggleCart(true);
     } catch (error: unknown) {
-      if (!cartError.value) console.error('Error adding to cart:', getErrorMessage(error));
+      showCartError(error);
     } finally {
       isAddingToCart.value = false;
       if (!canOptimistic) isUpdatingCart.value = false;
@@ -515,8 +514,7 @@ export function useCart() {
       const { updateItemQuantities } = await gql.UpDateCartQuantity({ key, quantity });
       updateCart(updateItemQuantities?.cart);
     } catch (error: unknown) {
-      const errorMsg = getErrorMessage(error);
-      console.error('Error updating item quantity:', errorMsg);
+      showCartError(error);
     } finally {
       isUpdatingCart.value = false;
     }
@@ -535,8 +533,8 @@ export function useCart() {
           const { emptyCart } = await gql.EmptyCart();
           return emptyCart?.cart ?? null;
         }, true);
-      } catch {
-        optimisticHadError.value = true;
+      } catch (error) {
+        showCartError(error, true);
       } finally {
         optimisticPendingMutations.value = Math.max(0, optimisticPendingMutations.value - 1);
         await finalizeOptimisticMutations();
@@ -549,11 +547,7 @@ export function useCart() {
       const { emptyCart } = await gql.EmptyCart();
       updateCart(emptyCart?.cart);
     } catch (error: unknown) {
-      const errorMsg = getErrorMessage(error);
-      // Don't log error if cart is already empty
-      if (errorMsg && !errorMsg.toLowerCase().includes('cart is empty')) {
-        console.error('Error emptying cart:', errorMsg);
-      }
+      showCartError(error, true);
     } finally {
       isUpdatingCart.value = false;
     }
@@ -566,8 +560,7 @@ export function useCart() {
       const { updateShippingMethod } = await gql.ChangeShippingMethod({ shippingMethods });
       updateCart(updateShippingMethod?.cart);
     } catch (error: unknown) {
-      const errorMsg = getErrorMessage(error);
-      console.error('Error updating shipping method:', errorMsg);
+      showCartError(error);
     } finally {
       isUpdatingCart.value = false;
     }
@@ -581,8 +574,7 @@ export function useCart() {
       updateCart(applyCoupon?.cart);
       return { success: true, data: applyCoupon?.cart || null };
     } catch (error: unknown) {
-      const errorMsg = getErrorMessage(error);
-      return { success: false, error: errorMsg };
+      return { success: false, error: cartMessage(error) };
     } finally {
       isUpdatingCoupon.value = false;
     }
@@ -595,8 +587,7 @@ export function useCart() {
       const { removeCoupons: removeCouponResponse } = await gql.removeCoupons({ codes: [code] });
       updateCart(removeCouponResponse?.cart);
     } catch (error: unknown) {
-      const errorMsg = getErrorMessage(error);
-      console.error('Error removing coupon:', errorMsg);
+      showCartError(error);
     } finally {
       isUpdatingCart.value = false;
     }
@@ -625,7 +616,6 @@ export function useCart() {
 
   return {
     cart,
-    cartError,
     isShowingCart,
     isUpdatingCart,
     isCartMutating,

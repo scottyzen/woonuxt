@@ -1,3 +1,5 @@
+import type { ToasterProps } from 'vue-sonner';
+
 /**
  * App configuration.
  * This file is used to configure the app settings.
@@ -11,6 +13,7 @@ export default defineAppConfig({
   siteImage: 'https://user-images.githubusercontent.com/5116925/218879668-f4c1f9fd-bef4-44b0-bc7f-e87d994aa3a1.png',
   storeSettings: {
     autoOpenCart: false,
+    toastPosition: 'bottom-right' as ToasterProps['position'], // top or bottom, followed by left, center or right
     // cartMode: 'optimistic' updates UI immediately; 'safe' waits for the server response.
     cartMode: 'optimistic',
     showQuickAdd: false, // Show WooCommerce product card buttons

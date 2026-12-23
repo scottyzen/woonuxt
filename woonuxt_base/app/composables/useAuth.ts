@@ -1,3 +1,4 @@
+import { toast } from 'vue-sonner';
 import { WOO_SESSION_KEY } from '#constants';
 import type { LoginProviderEnum } from '#gql/default';
 import type {
@@ -279,12 +280,12 @@ export const useAuth = () => {
 
   const logoutUser = (): Promise<AuthResponse> =>
     withPending(async () => {
-      let errorMsg: string | undefined;
+      let loggedOut = false;
       try {
         const { logout } = await withAuthTimeout(gql.Logout());
-        if (!logout?.success) errorMsg = 'There was an error logging out. Your session was cleared locally.';
+        loggedOut = logout?.success === true;
       } catch (error: unknown) {
-        errorMsg = getErrorMessage(error);
+        getErrorMessage(error);
       }
 
       // Clear all auth/session state synchronously first so the UI updates immediately.
@@ -302,7 +303,13 @@ export const useAuth = () => {
       // Fire-and-forget: get a fresh anonymous guest cart/session in the background.
       void refreshCart().catch(() => {});
 
-      return errorMsg ? { success: false, error: errorMsg } : { success: true };
+      if (!loggedOut) {
+        const error = nuxtApp.$i18n.t('account.logoutUnconfirmed');
+        toast.warning(error);
+        return { success: false, error };
+      }
+      toast.success(nuxtApp.$i18n.t('account.logoutSuccess'));
+      return { success: true };
     });
 
   const registerUser = (userInfo: RegisterCustomerInput): Promise<AuthResponse> =>

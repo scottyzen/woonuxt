@@ -74,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
 import type { UserInfo } from '#types/gql';
 
 const { t } = useI18n();
@@ -122,7 +123,7 @@ const login = async (userInfo: UserInfo) => {
 
   if (success) {
     errorMessage.value = '';
-    message.value = t('account.loggingIn');
+    toast.success(t('account.loginSuccess'));
   }
 };
 

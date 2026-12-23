@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { Toaster } from 'vue-sonner';
+import 'vue-sonner/style.css';
+
 const route = useRoute();
-const { cartError, isShowingCart, toggleCart } = useCart();
+const { isShowingCart, toggleCart } = useCart();
 const { isShowingMobileMenu, toggleMobileMenu, addBodyClass, removeBodyClass } = useHelpers();
-const { siteName } = useAppConfig();
+const { siteName, storeSettings } = useAppConfig();
 const config = useRuntimeConfig();
 
 const primaryColor = computed(() => config.public.PRIMARY_COLOR || '#7f54b2');
@@ -38,6 +41,17 @@ useHead({
 <template>
   <NuxtPwaManifest />
   <NuxtLoadingIndicator />
+  <Toaster
+    :position="storeSettings.toastPosition"
+    :offset="{ bottom: isShowingCart ? 96 : 24 }"
+    rich-colors
+    close-button
+    close-button-position="top-right"
+    :mobile-offset="{ bottom: 96 }"
+    :toast-options="{
+      closeButtonAriaLabel: $t('shop.close'),
+      classes: { error: 'text-red-700!', success: 'text-green-700!', warning: 'text-orange-800!', info: 'text-blue-700!' },
+    }" />
   <div class="flex flex-col min-h-screen">
     <AppHeader />
 
@@ -54,13 +68,6 @@ useHead({
     <Transition name="fade">
       <div v-if="isShowingCart || isShowingMobileMenu" class="bg-black opacity-25 inset-0 z-40 fixed" @click="closeCartAndMenu"></div>
     </Transition>
-
-    <div v-if="cartError" role="alert" class="fixed inset-x-4 top-4 z-[60] mx-auto flex max-w-md gap-3 rounded-lg bg-white p-4 text-sm text-red-800 shadow-lg">
-      <span class="flex-1">{{ cartError }}</span>
-      <button type="button" :aria-label="$t('shop.close')" @click="cartError = ''">
-        <Icon name="ion:close" size="20" />
-      </button>
-    </div>
 
     <AppFooter />
   </div>

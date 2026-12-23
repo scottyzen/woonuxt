@@ -63,8 +63,8 @@
 
       <!-- Submit Button -->
       <div class="p-6 pt-4 flex bg-gray-50 rounded-b-lg border-t border-gray-100">
-        <Button :loading="loading" type="submit" class="ml-auto" :class="button.color">
-          {{ button.text }}
+        <Button :loading="loading" type="submit" class="ml-auto">
+          {{ t(loading ? 'account.updating' : 'account.updateDetails') }}
         </Button>
       </div>
     </form>
@@ -72,34 +72,31 @@
 </template>
 
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
+
 const { viewer, customer } = useAuth();
 const { t } = useI18n();
 const gql = useWooGraphQL();
 
 const loading = ref<boolean>(false);
-const button = ref<{ text: string; color: string }>({ text: t('account.updateDetails'), color: 'bg-primary hover:bg-primary-dark' });
 
 async function saveChanges() {
   if (!viewer.value?.id || !customer.value) {
-    button.value = { text: t('account.failed'), color: 'bg-red-500' };
+    toast.error(t('account.failed'));
     return;
   }
 
   loading.value = true;
-  button.value.text = t('account.updating');
   const firstName = customer.value.firstName;
   const lastName = customer.value.lastName;
   try {
     const { updateCustomer } = await gql.UpdateCustomer({ input: { id: viewer.value.id, firstName, lastName } });
-    if (updateCustomer) button.value = { text: t('account.updateSuccess'), color: 'bg-green-500' };
+    if (updateCustomer) toast.success(t('account.updateSuccess'));
+    else toast.error(t('account.failed'));
   } catch {
-    button.value = { text: t('account.failed'), color: 'bg-red-500' };
+    toast.error(t('account.failed'));
+  } finally {
+    loading.value = false;
   }
-
-  loading.value = false;
-
-  setTimeout(() => {
-    button.value = { text: t('account.updateDetails'), color: 'bg-primary hover:bg-primary-dark' };
-  }, 2000);
 }
 </script>

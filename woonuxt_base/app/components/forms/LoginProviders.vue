@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
 import { LoginProviderEnum } from '#gql/default';
 import type { LoginClient } from '#types/gql';
+const { t } = useI18n();
 const { loginClients, loginWithProvider, handlePostLoginRedirect } = useAuth();
 
 const route = useRoute();
@@ -24,6 +26,7 @@ if (typeof code === 'string' && typeof state === 'string' && provider) {
         try {
           await router.replace({ query: {} });
           await handlePostLoginRedirect();
+          if (import.meta.client) toast.success(t('account.loginSuccess'));
         } catch (error: unknown) {
           providerError.value = error instanceof Error ? error.message : 'Login redirect failed. Please continue from your account.';
         }
