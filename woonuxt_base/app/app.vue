@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const route = useRoute();
-const { isShowingCart, toggleCart } = useCart();
+const { cartError, isShowingCart, toggleCart } = useCart();
 const { isShowingMobileMenu, toggleMobileMenu, addBodyClass, removeBodyClass } = useHelpers();
 const { siteName } = useAppConfig();
 const config = useRuntimeConfig();
@@ -54,6 +54,13 @@ useHead({
     <Transition name="fade">
       <div v-if="isShowingCart || isShowingMobileMenu" class="bg-black opacity-25 inset-0 z-40 fixed" @click="closeCartAndMenu"></div>
     </Transition>
+
+    <div v-if="cartError" role="alert" class="fixed inset-x-4 top-4 z-[60] mx-auto flex max-w-md gap-3 rounded-lg bg-white p-4 text-sm text-red-800 shadow-lg">
+      <span class="flex-1">{{ cartError }}</span>
+      <button type="button" :aria-label="$t('shop.close')" @click="cartError = ''">
+        <Icon name="ion:close" size="20" />
+      </button>
+    </div>
 
     <AppFooter />
   </div>
