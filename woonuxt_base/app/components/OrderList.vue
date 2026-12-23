@@ -3,13 +3,17 @@ const router = useRouter();
 const { formatDate, scrollToTop } = useHelpers();
 const { getOrders, orders } = useAuth();
 
-if (orders.value === null) getOrders();
-
-const refresh = () => {
-  orders.value = null;
-  scrollToTop();
-  getOrders();
+const loading = ref(orders.value === null);
+const refresh = async (scroll = false) => {
+  if (scroll) scrollToTop();
+  loading.value = true;
+  await getOrders();
+  loading.value = false;
 };
+
+onMounted(() => {
+  if (orders.value === null) void refresh();
+});
 
 const goToOrder = (databaseId?: string | number | null): void => {
   if (!databaseId) return;
@@ -18,8 +22,9 @@ const goToOrder = (databaseId?: string | number | null): void => {
 </script>
 
 <template>
-  <div class="bg-white rounded-lg flex shadow-xs border border-gray-100 min-h-62.5 p-4 md:p-8 justify-center items-center">
-    <div v-if="orders && orders.length" class="w-full">
+  <div class="bg-white rounded-lg flex flex-col gap-8 shadow-xs border border-gray-100 min-h-62.5 p-4 md:p-8 justify-center items-center">
+    <LoadingIcon v-if="loading" size="24" stroke="2" />
+    <div v-else-if="orders?.length" class="w-full">
       <table class="w-full text-left table-auto" aria-label="Order List">
         <thead>
           <tr>
@@ -42,15 +47,9 @@ const goToOrder = (databaseId?: string | number | null): void => {
           </tr>
         </tbody>
       </table>
-      <div class="text-center flex justify-center w-full mt-8">
-        <button type="button" class="flex items-center gap-1 text-sm leading-none hover:bg-gray-50 p-2 rounded transition-colors" @click="refresh">
-          <span>Refresh list</span>
-          <Icon name="ion:refresh-outline" />
-        </button>
-      </div>
     </div>
-    <div v-else-if="orders && orders.length === 0" class="min-h-62.5 flex items-center justify-center text-gray-500 text-lg">No orders found.</div>
-    <LoadingIcon v-else size="24" stroke="2" />
+    <p v-else-if="orders" class="text-gray-500 text-lg">No orders found.</p>
+    <Button v-if="!loading" type="button" size="sm" variant="secondary" icon="ion:refresh-outline" @click="refresh(true)"> Refresh list </Button>
   </div>
 </template>
 
