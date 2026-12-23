@@ -139,6 +139,7 @@ export function useCart() {
   // add an item to the cart - uses server-side API to avoid 403 errors from WordPress
   async function addToCart(input: AddToCartInput): Promise<{success: boolean; message?: string}> {
     const toast = useToast();
+    const {customer: knownCustomer} = useAuth();
     isUpdatingCart.value = true;
 
     try {
@@ -156,6 +157,8 @@ export function useCart() {
             quantity: input.quantity || 1,
             variationId: input.variationId,
             extraData: input.extraData,
+            // Lets the route save Canada in the same request instead of looking the address up first.
+            hasAddress: Boolean(knownCustomer.value?.shipping?.postcode || knownCustomer.value?.billing?.postcode),
           },
         });
       let response = await requestAddToCart();

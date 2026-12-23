@@ -47,6 +47,11 @@ queued until it timed out. Cached pages kept loading, so the site looked half-al
 | Emergency block: scraper's exact user agent on `filter_pa_` URLs gets 403 | `/etc/apache2/conf-available/psp-block-filter-scraper.conf` | `sudo a2disconf psp-block-filter-scraper && sudo systemctl reload apache2` |
 | GTranslate has its own PHP pool: 8 workers, 30 s limit | `/etc/php/8.4/fpm/pool.d/gtranslate.conf`, `/etc/apache2/conf-available/zz-psp-gtranslate-pool.conf` | `sudo a2disconf zz-psp-gtranslate-pool && sudo systemctl reload apache2`, then delete the pool file and reload `php8.4-fpm` |
 | Main pool 32 to 56 workers, max spare 16 to 24 | `/etc/php/8.4/fpm/pool.d/www.conf` | Restore `/root/backup-20261223-fpm/www.conf`, reload `php8.4-fpm` |
+| PHP code cache (OPcache) 128 to 768 MB, strings 8 to 96 MB, 65,407 files | `/etc/php/8.4/fpm/conf.d/98-psp-opcache.ini` | Delete the file, reload `php8.4-fpm` |
+
+OPcache was full (56% hit rate), so about half of WordPress was recompiled on every request. Every PHP request took
+1 s or more and held its worker that long. After the change: cart query 1.0 to 0.56 s, login page 1.1 to 0.4 s, cart page
+2.0 to 0.87 s. One warm route needs about 235 MB, so 768 leaves roughly 3x headroom.
 
 The pool split is the real fix: translated pages can no longer use up the workers that login, cart and
 checkout need. Workers average about 155 MB, so 56 fit in memory; CPU is the next limit.
@@ -71,6 +76,16 @@ back to a full page load, where the check can be completed. Filter requests reac
    - Checkout refuses to charge a cart that is not in CAD. Helcim is always charged in CAD using the cart's plain
      number, so a USD cart would have been charged the wrong amount. No case found: all 72 .ca orders in the last
      400 orders were CAD and shipped to Canada.
+
+3. **Slow add to cart.** Saving Canada now happens in the same request as the add, so a guest's first add makes 1 or 2
+   backend calls instead of 4 (0.6-1.3 s instead of about 5 s).
+
+### US visitors on .ca (Cloudflare Redirect Rules, proskatersplace.ca)
+
+Two 302 rules send US visitors to .com: `/product/<slug>` to `/?product=<slug>`, and `/` and `/product-category/*` to the
+same path. Only real browser page loads match (`Sec-Fetch-Mode: navigate`), so the merchant feed job, the cache warmer
+and API calls are never redirected, and search and social crawlers are excluded by user agent. Blog, cart, checkout and
+account pages are not redirected. Adding `?stay=ca` to a link keeps a US visitor on .ca. Undo: switch the rules off.
 
 SEO / shared-infrastructure impact: none expected for .com or .ca. Search crawlers are exempt from the
 Cloudflare rule, and page content, URLs and canonicals did not change.

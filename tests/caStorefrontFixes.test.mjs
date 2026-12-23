@@ -65,3 +65,17 @@ test('old-build pages are never served first, and foreign carts are stopped befo
   const checkout = await readFile(path.join(root, 'pages/checkout/index.vue'), 'utf8');
   assert.ok(checkout.indexOf('isForeignCurrencyTotal(cart.value?.total)') < checkout.indexOf('helcimCardRef.value.processPayment()'));
 });
+
+test('when the add already saved Canada, one re-read is enough', async () => {
+  let reads = 0;
+  const result = await ensureCanadianCart({
+    result: addResult('US$59.94'),
+    sessionToken: 't1',
+    canadaAlreadySet: true,
+    isForeignCurrencyTotal,
+    readCart: async () => (reads++, {body: {data: {cart: {total: '$21.99&nbsp;CAD'}}}, issuedToken: null}),
+    setCanada: async () => assert.fail('must not be called'),
+  });
+  assert.equal(result.body.data.addToCart.cart.total, '$21.99&nbsp;CAD');
+  assert.equal(reads, 1);
+});

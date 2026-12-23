@@ -99,7 +99,21 @@ const ADD_TO_CART_MUTATION = `
   }
 `;
 
-// Separate requests on purpose: WooCommerce picks the price zone once per request, before the mutation runs.
+// For a guest who has not entered an address: saves Canada on the session in the same request as the add, so this and
+// every later call is priced in CAD. WooCommerce picks the price zone before the mutations run, so the FIRST response
+// can still be in USD; ensureCanadianCart() then re-reads the cart once.
+const SET_CANADA_AND_ADD_MUTATION = `
+  mutation setCanadaAndAddToCart($input: AddToCartInput!) {
+    updateCustomer(input: {shipping: {country: CA}, billing: {country: CA}}) {
+      clientMutationId
+    }
+    addToCart(input: $input) {
+      cart {${CART_FIELDS}}
+    }
+  }
+`;
+
+// Fallback when the client did not say whether an address exists.
 const SET_CANADA_MUTATION = `
   mutation setCanada {
     updateCustomer(input: {shipping: {country: CA}, billing: {country: CA}}) {
@@ -125,7 +139,7 @@ const CART_QUERY = `
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
-  const {productId, quantity, variationId, extraData} = body;
+  const {productId, quantity, variationId, extraData, hasAddress} = body;
 
   if (!productId) {
     throw createError({
@@ -190,15 +204,17 @@ export default defineEventHandler(async (event) => {
 
     // Guest: a token WooGraphQL no longer accepts (every 0.21.1 token after the 1.0 upgrade) fails before the item is
     // added; the add is repeated once on the session WooGraphQL issued in that same response.
+    const setCanadaWithAdd = hasAddress === false;
     const added = await sendWithWooSessionRecovery({
       sessionToken: storedSessionToken,
-      send: sendAddToCart,
+      send: setCanadaWithAdd ? (token: string | null) => sendToWooCommerce(token, {query: SET_CANADA_AND_ADD_MUTATION, variables}) : sendAddToCart,
       isStaleSessionError: isWooSessionTokenError,
     });
     return finishAddToCart(
       await ensureCanadianCart({
         result: added,
         sessionToken: added.sessionToken || storedSessionToken,
+        canadaAlreadySet: setCanadaWithAdd,
         isForeignCurrencyTotal,
         readCart: (token: string | null) => sendToWooCommerce(token, {query: CART_QUERY}),
         setCanada: (token: string | null) => sendToWooCommerce(token, {query: SET_CANADA_MUTATION}),
@@ -232,7 +248,8 @@ export default defineEventHandler(async (event) => {
 
     const response = result.body;
 
-    if (response?.errors && response.errors.length > 0) {
+    // Only the add matters here: if saving Canada failed but the item went in, that is still a success.
+    if (response?.errors?.length > 0 && !response?.data?.addToCart?.cart) {
       console.error('[add-to-cart] Upstream GraphQL request failed. Sensitive details were withheld.');
       throw createError({
         statusCode: 400,

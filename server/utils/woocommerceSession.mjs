@@ -41,22 +41,25 @@ export async function sendWithWooSessionRecovery({sessionToken, send, isStaleSes
  * @param {object} options
  * @param {{body: any, sessionToken: string | null, sessionWasReset: boolean}} options.result
  * @param {string | null} options.sessionToken Token that owns the cart.
+ * @param {boolean} [options.canadaAlreadySet] The add request itself saved Canada, so only a re-read is needed.
  * @param {(cartTotal: string | null | undefined) => boolean} options.isForeignCurrencyTotal
  * @param {(token: string | null) => Promise<{body: any, issuedToken: string | null}>} options.readCart
  * @param {(token: string | null) => Promise<{body: any, issuedToken: string | null}>} options.setCanada
  */
-export async function ensureCanadianCart({result, sessionToken, isForeignCurrencyTotal, readCart, setCanada}) {
+export async function ensureCanadianCart({result, sessionToken, canadaAlreadySet = false, isForeignCurrencyTotal, readCart, setCanada}) {
   if (!sessionToken || !isForeignCurrencyTotal(result.body?.data?.addToCart?.cart?.total)) return result;
 
   try {
     let token = sessionToken;
-    const before = await readCart(token);
-    token = before.issuedToken || token;
-    if (before.body?.data?.customer?.shipping?.postcode) return result;
+    if (!canadaAlreadySet) {
+      const before = await readCart(token);
+      token = before.issuedToken || token;
+      if (before.body?.data?.customer?.shipping?.postcode) return result;
 
-    const update = await setCanada(token);
-    token = update.issuedToken || token;
-    if (update.body?.errors?.length) return result;
+      const update = await setCanada(token);
+      token = update.issuedToken || token;
+      if (update.body?.errors?.length) return result;
+    }
 
     const after = await readCart(token);
     token = after.issuedToken || token;
