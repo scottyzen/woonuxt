@@ -76,9 +76,8 @@ const {wishlistLink} = useAuth();
     <div class="container border-t flex items-center justify-center mb-4">
       <div class="copywrite">
         <p class="py-4 text-xs text-center">
-          <a href="https://affinitydesign.ca/website-design" :title="`Website Design`">{{ `Website Design` }}</a>
-          - Implementation By
-          <a href="https://affinitydesign.ca" title="Affinity Design" target="_blank">Affinity Design</a><span> - </span
+          Website by
+          <a href="https://affinitydesign.ca/" title="Affinity Design" target="_blank" rel="nofollow noopener noreferrer">Affinity Design</a><span> - </span
           ><a href="/sitemap.xml" target="_blank" title="XML Sitemap">Sitemap</a>
         </p>
       </div>
