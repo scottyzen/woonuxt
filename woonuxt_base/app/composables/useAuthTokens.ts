@@ -195,6 +195,7 @@ export const useAuthTokens = () => {
   }
 
   return {
+    hasAuthCredentials: () => !!(authTokenCookie.value || refreshToken.value),
     refreshAuthToken,
     getAuthTokenForRequest,
     clearActiveAuthToken,
