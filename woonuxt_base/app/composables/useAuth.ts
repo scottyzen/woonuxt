@@ -140,10 +140,10 @@ export const useAuth = () => {
 
         authStatus.value = AuthStatus.Loading;
         try {
-          const { getAuthTokenForRequest } = useAuthTokens();
+          const { getAuthTokenForRequest, hasAuthCredentials } = useAuthTokens();
           const token = await getAuthTokenForRequest();
           if (revision !== sessionRevision.value) {
-            if (!authTokenCookie.value && !refreshTokenCookie.value && authStatus.value === AuthStatus.Loading) authStatus.value = AuthStatus.Anonymous;
+            if (!hasAuthCredentials() && authStatus.value === AuthStatus.Loading) authStatus.value = AuthStatus.Anonymous;
             return false;
           }
           if (!token) {
