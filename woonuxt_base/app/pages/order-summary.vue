@@ -120,9 +120,7 @@ const refreshOrder = async () => {
 };
 
 useSeoMeta({
-  title() {
-    return isSummaryPage.value ? t('shop.orderSummary') : t('shop.orderReceived');
-  },
+  title: () => (isSummaryPage.value ? t('shop.orderSummary') : t('shop.orderReceived')),
 });
 </script>
 

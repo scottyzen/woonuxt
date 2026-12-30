@@ -2,6 +2,10 @@ export default defineNuxtConfig({
   // Get all the pages, components, composables and plugins from the parent theme
   extends: ['./woonuxt_base'],
 
+  future: {
+    compatibilityVersion: 5,
+  },
+
   components: [{ path: './components', pathPrefix: false }],
 
   /**
