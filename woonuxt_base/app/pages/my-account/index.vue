@@ -57,34 +57,64 @@ useSeoMeta({
             </div>
           </div>
 
-          <nav :aria-label="$t('account.myAccount')" class="grid grid-cols-2 gap-1 p-3 mb-4 bg-white border border-gray-100 rounded-lg shadow-xs sm:grid-cols-3 lg:flex lg:flex-col">
-            <NuxtLink to="/my-account?tab=personal-info" class="nav-link" :class="{ active: activeTab === 'personal-info' }" :aria-current="activeTab === 'personal-info' ? 'page' : undefined">
+          <nav
+            :aria-label="$t('account.myAccount')"
+            class="grid grid-cols-2 gap-1 p-3 mb-4 bg-white border border-gray-100 rounded-lg shadow-xs sm:grid-cols-3 lg:flex lg:flex-col">
+            <NuxtLink
+              to="/my-account?tab=personal-info"
+              class="nav-link"
+              :class="{ active: activeTab === 'personal-info' }"
+              :aria-current="activeTab === 'personal-info' ? 'page' : undefined">
               <Icon name="ion:person-outline" size="20" />
               <span>{{ $t('account.personalInfo') }}</span>
             </NuxtLink>
-            <NuxtLink to="/my-account?tab=addresses" class="nav-link" :class="{ active: activeTab === 'addresses' }" :aria-current="activeTab === 'addresses' ? 'page' : undefined">
+            <NuxtLink
+              to="/my-account?tab=addresses"
+              class="nav-link"
+              :class="{ active: activeTab === 'addresses' }"
+              :aria-current="activeTab === 'addresses' ? 'page' : undefined">
               <Icon name="ion:card-outline" size="20" />
               <span>Billing & Shipping</span>
             </NuxtLink>
-            <NuxtLink to="/my-account?tab=password" class="nav-link" :class="{ active: activeTab === 'password' }" :aria-current="activeTab === 'password' ? 'page' : undefined">
+            <NuxtLink
+              to="/my-account?tab=password"
+              class="nav-link"
+              :class="{ active: activeTab === 'password' }"
+              :aria-current="activeTab === 'password' ? 'page' : undefined">
               <Icon name="ion:lock-closed-outline" size="20" />
               <span>{{ $t('account.password') }}</span>
             </NuxtLink>
             <div class="hidden h-px my-2 bg-gray-200 lg:block"></div>
-            <NuxtLink to="/my-account?tab=orders" class="nav-link" :class="{ active: activeTab === 'orders' }" :aria-current="activeTab === 'orders' ? 'page' : undefined">
+            <NuxtLink
+              to="/my-account?tab=orders"
+              class="nav-link"
+              :class="{ active: activeTab === 'orders' }"
+              :aria-current="activeTab === 'orders' ? 'page' : undefined">
               <Icon name="ion:bag-check-outline" size="20" />
               <span>{{ $t('shop.order', 2) }}</span>
             </NuxtLink>
-            <NuxtLink to="/my-account?tab=downloads" class="nav-link" :class="{ active: activeTab === 'downloads' }" :aria-current="activeTab === 'downloads' ? 'page' : undefined">
+            <NuxtLink
+              to="/my-account?tab=downloads"
+              class="nav-link"
+              :class="{ active: activeTab === 'downloads' }"
+              :aria-current="activeTab === 'downloads' ? 'page' : undefined">
               <Icon name="ion:cloud-download-outline" size="20" />
               <span>{{ $t('general.downloads') }}</span>
             </NuxtLink>
-            <NuxtLink to="/my-account?tab=wishlist" class="nav-link" :class="{ active: activeTab === 'wishlist' }" :aria-current="activeTab === 'wishlist' ? 'page' : undefined">
+            <NuxtLink
+              to="/my-account?tab=wishlist"
+              class="nav-link"
+              :class="{ active: activeTab === 'wishlist' }"
+              :aria-current="activeTab === 'wishlist' ? 'page' : undefined">
               <Icon name="ion:heart-outline" size="20" />
               <span>{{ $t('shop.wishlist') }}</span>
             </NuxtLink>
             <div class="hidden h-px my-2 bg-gray-200 lg:block"></div>
-            <NuxtLink to="/my-account?tab=settings" class="nav-link" :class="{ active: activeTab === 'settings' }" :aria-current="activeTab === 'settings' ? 'page' : undefined">
+            <NuxtLink
+              to="/my-account?tab=settings"
+              class="nav-link"
+              :class="{ active: activeTab === 'settings' }"
+              :aria-current="activeTab === 'settings' ? 'page' : undefined">
               <Icon name="ion:settings-outline" size="20" />
               <span>Settings</span>
             </NuxtLink>
