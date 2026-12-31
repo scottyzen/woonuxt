@@ -36,7 +36,9 @@ useSeoMeta({
       <Button @click="initializeAuth(true)">Try again</Button>
     </div>
     <template v-else>
-      <LazyLoginAndRegister v-if="authStatus === AuthStatus.Anonymous" />
+      <ClientOnly v-if="authStatus === AuthStatus.Anonymous">
+        <LazyLoginAndRegister />
+      </ClientOnly>
       <div v-else-if="viewer" class="flex flex-col items-start w-full gap-8 mb-24 lg:flex-row lg:gap-10">
         <aside class="w-full lg:w-72 lg:sticky lg:top-20 shrink-0">
           <div class="p-5 mb-4 bg-white border border-gray-100 rounded-lg shadow-xs">

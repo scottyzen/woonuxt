@@ -141,10 +141,10 @@ export const useAuth = () => {
 
         authStatus.value = AuthStatus.Loading;
         try {
-          const { getAuthTokenForRequest } = useAuthTokens();
+          const { getAuthTokenForRequest, hasAuthCredentials } = useAuthTokens();
           const token = await getAuthTokenForRequest();
           if (revision !== sessionRevision.value) {
-            if (!authTokenCookie.value && !refreshTokenCookie.value && authStatus.value === AuthStatus.Loading) authStatus.value = AuthStatus.Anonymous;
+            if (!hasAuthCredentials() && authStatus.value === AuthStatus.Loading) authStatus.value = AuthStatus.Anonymous;
             return false;
           }
           if (!token) {
@@ -317,7 +317,7 @@ export const useAuth = () => {
 
       // Navigate now — don't wait for refreshCart() first. refreshCart() can take 1-2s
       // and applyCartSnapshot could restore viewer state if a stale cookie survived.
-      await router.push(router.currentRoute.value.path === '/my-account' ? '/my-account' : '/');
+      await router.push(router.currentRoute.value.path.replace(/\/$/, '') === '/my-account' ? '/my-account' : '/');
 
       // Fire-and-forget: get a fresh anonymous guest cart/session in the background.
       void refreshCart().catch(() => {});

@@ -5,7 +5,7 @@ const route = useRoute();
 
 const { t } = useI18n();
 const { query } = route;
-const { cart, paymentGateways, isBillingAddressEnabled, isCartMutating } = useCart();
+const { cart, paymentGateways, isBillingAddressEnabled, isCartMutating, refreshCart } = useCart();
 const { customer, viewer, navigateToLogin } = useAuth();
 const { orderInput, isProcessingOrder, processCheckout, checkoutError, resolvePaymentMethodId } = useCheckout();
 const { setActiveGateway, isActiveGatewayReady, processActiveGatewayPayment, getActiveGatewayDisabledMessage, resetActiveGateway } = usePaymentGateways();
@@ -98,6 +98,15 @@ onBeforeMount(() => {
   if (customer.value && !customer.value.shipping && customer.value.billing) {
     customer.value.shipping = { ...customer.value.billing };
   }
+});
+
+// A product mutation can populate the cart without loading checkout payment methods.
+onMounted(() => {
+  const loadCheckoutCart = () => {
+    if (!paymentGateways.value) void refreshCart();
+  };
+  if (isCartMutating.value) watch(isCartMutating, loadCheckoutCart, { once: true });
+  else loadCheckoutCart();
 });
 
 const shouldShowShippingFlow = computed<boolean>(() => {
