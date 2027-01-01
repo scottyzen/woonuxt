@@ -1,20 +1,12 @@
 <template>
   <div>
-    <!-- Page Header -->
-    <div class="mb-8">
-      <h1 class="mb-2 text-3xl font-bold text-gray-900">Billing & Shipping</h1>
-      <p class="text-gray-600">Manage your billing and shipping addresses for orders and deliveries</p>
-    </div>
+    <h1 class="mb-5">Billing &amp; Shipping</h1>
 
-    <form class="space-y-6 wn-form" @submit.prevent="saveChanges">
-      <!-- Billing Address Card -->
-      <div class="bg-white border border-gray-100 rounded-lg shadow-xs">
-        <div class="p-6 pb-4 border-b border-gray-100 md:px-8">
-          <h3 class="text-lg font-semibold text-gray-900">Billing Address</h3>
-        </div>
-        <!-- Billing Fields -->
-        <div v-if="customer.billing" class="grid gap-6 p-6 md:p-8 md:grid-cols-2">
-          <div class="w-full space-y-2">
+    <form class="wn-form rounded-lg border border-gray-100 bg-white shadow-xs [&_input]:scroll-my-24 [&_select]:scroll-my-24" @submit.prevent="saveChanges">
+      <section v-if="customer.billing" class="p-4 sm:p-6">
+        <h2 class="mb-4 font-semibold text-gray-900">Billing Address</h2>
+        <div class="grid gap-4 sm:grid-cols-2 sm:gap-x-6">
+          <div class="min-w-0 space-y-1">
             <label for="billing-first-name" class="block text-sm font-medium text-gray-700">{{ $t('billing.firstName') }}</label>
             <input
               id="billing-first-name"
@@ -27,7 +19,7 @@
               required />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="billing-last-name" class="block text-sm font-medium text-gray-700">{{ $t('billing.lastName') }}</label>
             <input
               id="billing-last-name"
@@ -40,7 +32,7 @@
               required />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="billing-phone" class="block text-sm font-medium text-gray-700">
               {{ $t('billing.phone') }}
             </label>
@@ -54,9 +46,9 @@
               inputmode="tel" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="billing-company" class="block text-sm font-medium text-gray-700"
-              >Company <span class="font-normal text-gray-400">({{ $t('general.optional') }})</span></label
+              >Company <span class="font-normal text-gray-500">({{ $t('general.optional') }})</span></label
             >
             <input
               id="billing-company"
@@ -68,7 +60,7 @@
               autocapitalize="words" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="billing-address" class="block text-sm font-medium text-gray-700">{{ $t('billing.address1') }}</label>
             <input
               id="billing-address"
@@ -80,9 +72,9 @@
               autocapitalize="words" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="billing-address-2" class="block text-sm font-medium text-gray-700"
-              >{{ $t('billing.address2') }} <span class="font-normal text-gray-400">({{ $t('general.optional') }})</span></label
+              >{{ $t('billing.address2') }} <span class="font-normal text-gray-500">({{ $t('general.optional') }})</span></label
             >
             <input
               id="billing-address-2"
@@ -94,7 +86,7 @@
               autocapitalize="words" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="billing-city" class="block text-sm font-medium text-gray-700">{{ $t('billing.city') }}</label>
             <input
               id="billing-city"
@@ -106,9 +98,9 @@
               autocapitalize="words" />
           </div>
 
-          <div v-if="customer.billing.state && customer.billing.country" class="w-full space-y-2">
+          <div v-if="customer.billing.state && customer.billing.country" class="min-w-0 space-y-1">
             <label for="billing-state" class="block text-sm font-medium text-gray-700"
-              >{{ $t('billing.state') }} <span class="font-normal text-gray-400">({{ $t('general.optional') }})</span></label
+              >{{ $t('billing.state') }} <span class="font-normal text-gray-500">({{ $t('general.optional') }})</span></label
             >
             <StateSelect
               id="billing-state"
@@ -119,7 +111,7 @@
               :autocomplete="'section-billing billing address-level1'" />
           </div>
 
-          <div v-if="customer.billing.country" class="w-full space-y-2">
+          <div v-if="customer.billing.country" class="min-w-0 space-y-1">
             <label for="billing-country" class="block text-sm font-medium text-gray-700">{{ $t('billing.country') }}</label>
             <CountrySelect
               id="billing-country"
@@ -129,7 +121,7 @@
               :autocomplete="'section-billing billing country'" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="billing-zip" class="block text-sm font-medium text-gray-700">{{ $t('billing.zip') }}</label>
             <input
               id="billing-zip"
@@ -141,7 +133,7 @@
               autocapitalize="characters" />
           </div>
 
-          <div class="w-full space-y-2 col-span-full">
+          <div class="min-w-0 space-y-1 odd:col-span-full">
             <label for="billing-email" class="block text-sm font-medium text-gray-700">
               {{ $t('billing.email') }}
             </label>
@@ -157,16 +149,12 @@
               required />
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Shipping Address Card -->
-      <div class="bg-white border border-gray-100 rounded-lg shadow-xs">
-        <div class="p-6 pb-4 border-b border-gray-100 md:px-8">
-          <h3 class="text-lg font-semibold text-gray-900">Shipping Address</h3>
-        </div>
-        <!-- Shipping Fields -->
-        <div v-if="customer.shipping" class="grid gap-6 p-6 md:p-8 md:grid-cols-2">
-          <div class="w-full space-y-2">
+      <section v-if="customer.shipping" class="border-t border-gray-200 p-4 sm:p-6">
+        <h2 class="mb-4 font-semibold text-gray-900">{{ $t('general.shippingAddress') }}</h2>
+        <div class="grid gap-4 sm:grid-cols-2 sm:gap-x-6">
+          <div class="min-w-0 space-y-1">
             <label for="shipping-first-name" class="block text-sm font-medium text-gray-700">{{ $t('billing.firstName') }}</label>
             <input
               id="shipping-first-name"
@@ -179,7 +167,7 @@
               required />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="shipping-last-name" class="block text-sm font-medium text-gray-700">{{ $t('billing.lastName') }}</label>
             <input
               id="shipping-last-name"
@@ -192,7 +180,7 @@
               required />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="shipping-phone" class="block text-sm font-medium text-gray-700">
               {{ $t('billing.phone') }}
             </label>
@@ -206,9 +194,9 @@
               inputmode="tel" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="shipping-company" class="block text-sm font-medium text-gray-700"
-              >Company <span class="font-normal text-gray-400">({{ $t('general.optional') }})</span></label
+              >Company <span class="font-normal text-gray-500">({{ $t('general.optional') }})</span></label
             >
             <input
               id="shipping-company"
@@ -220,7 +208,7 @@
               autocapitalize="words" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="shipping-address" class="block text-sm font-medium text-gray-700">{{ $t('billing.address1') }}</label>
             <input
               id="shipping-address"
@@ -232,9 +220,9 @@
               autocapitalize="words" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="shipping-address-2" class="block text-sm font-medium text-gray-700"
-              >{{ $t('billing.address2') }} <span class="font-normal text-gray-400">({{ $t('general.optional') }})</span></label
+              >{{ $t('billing.address2') }} <span class="font-normal text-gray-500">({{ $t('general.optional') }})</span></label
             >
             <input
               id="shipping-address-2"
@@ -246,7 +234,7 @@
               autocapitalize="words" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1">
             <label for="shipping-city" class="block text-sm font-medium text-gray-700">{{ $t('billing.city') }}</label>
             <input
               id="shipping-city"
@@ -258,9 +246,9 @@
               autocapitalize="words" />
           </div>
 
-          <div v-if="customer.shipping.state && customer.shipping.country" class="w-full space-y-2">
+          <div v-if="customer.shipping.state && customer.shipping.country" class="min-w-0 space-y-1">
             <label for="shipping-state" class="block text-sm font-medium text-gray-700"
-              >{{ $t('billing.state') }} <span class="font-normal text-gray-400">({{ $t('general.optional') }})</span></label
+              >{{ $t('billing.state') }} <span class="font-normal text-gray-500">({{ $t('general.optional') }})</span></label
             >
             <StateSelect
               id="shipping-state"
@@ -271,7 +259,7 @@
               :autocomplete="'section-shipping shipping address-level1'" />
           </div>
 
-          <div v-if="customer.shipping.country" class="w-full space-y-2">
+          <div v-if="customer.shipping.country" class="min-w-0 space-y-1">
             <label for="shipping-country" class="block text-sm font-medium text-gray-700">{{ $t('billing.country') }}</label>
             <CountrySelect
               id="shipping-country"
@@ -281,7 +269,7 @@
               :autocomplete="'section-shipping shipping country'" />
           </div>
 
-          <div class="w-full space-y-2">
+          <div class="min-w-0 space-y-1 odd:col-span-full">
             <label for="shipping-zip" class="block text-sm font-medium text-gray-700">{{ $t('billing.zip') }}</label>
             <input
               id="shipping-zip"
@@ -293,13 +281,12 @@
               autocapitalize="characters" />
           </div>
         </div>
+      </section>
 
-        <!-- Submit Button -->
-        <div class="p-6 pt-4 border-t flex border-gray-100 rounded-b-lg bg-gray-50">
-          <Button :loading="loading" type="submit" class="ml-auto">
-            {{ $t(loading ? 'account.updating' : 'account.updateDetails') }}
-          </Button>
-        </div>
+      <div class="sticky bottom-0 z-10 flex rounded-b-lg border-t border-gray-200 bg-gray-50 px-4 py-4 sm:px-6">
+        <Button :loading="loading" type="submit" class="w-full sm:ml-auto sm:w-auto">
+          {{ $t(loading ? 'account.updating' : saveLabel) }}
+        </Button>
       </div>
     </form>
   </div>
@@ -307,4 +294,5 @@
 
 <script setup lang="ts">
 const { customer, loading, saveChanges } = useCustomerForm('addresses');
+const saveLabel = computed(() => (customer.value.billing && customer.value.shipping ? 'account.saveAddresses' : 'account.updateDetails'));
 </script>

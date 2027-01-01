@@ -44,14 +44,29 @@ useHead({
   <Toaster
     :position="storeSettings.toastPosition"
     :offset="{ bottom: isShowingCart ? 96 : 24 }"
-    rich-colors
     close-button
-    close-button-position="top-right"
     :mobile-offset="{ bottom: 96 }"
     :toast-options="{
+      unstyled: true,
       closeButtonAriaLabel: $t('shop.close'),
-      classes: { error: 'text-red-700!', success: 'text-green-700!', warning: 'text-orange-800!', info: 'text-blue-700!' },
-    }" />
+      classes: {
+        toast:
+          'grid w-full grid-cols-[auto_1fr_auto] items-center gap-2 rounded-lg border border-gray-200 bg-white py-2.5 ps-4 pe-2.5 text-sm text-gray-900 shadow-lg data-[expanded=false]:data-[front=false]:*:opacity-0',
+        icon: 'flex me-1',
+        content: 'col-start-2 row-start-1 text-pretty font-medium',
+        description: 'mt-1 font-normal text-gray-600',
+        closeButton:
+          'col-start-3 row-start-1 grid size-9 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 cursor-pointer focus-visible:outline-primary',
+        actionButton:
+          'col-start-2 col-end-4 justify-self-start rounded-lg bg-primary px-3 py-1.5 font-semibold text-white shadow-sm hover:bg-primary-dark cursor-pointer focus-visible:outline-primary',
+      },
+    }">
+    <template #success-icon><Icon name="ion:checkmark-circle" size="22" class="text-green-600" /></template>
+    <template #error-icon><Icon name="ion:alert-circle" size="22" class="text-red-600" /></template>
+    <template #warning-icon><Icon name="ion:warning-outline" size="22" class="text-amber-700" /></template>
+    <template #info-icon><Icon name="ion:information-circle" size="22" class="text-primary" /></template>
+    <template #close-icon><Icon name="ion:close-outline" size="22" /></template>
+  </Toaster>
   <div class="flex flex-col min-h-screen">
     <AppHeader />
 

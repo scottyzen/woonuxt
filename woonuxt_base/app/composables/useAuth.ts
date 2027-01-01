@@ -36,7 +36,6 @@ export const useAuth = () => {
   const { refreshCart, updateCart } = useCart();
   const { clearAllCookies, getDomain, getErrorMessage, getNoticeMessage, getSessionCookieOptions } = useHelpers();
   const { refreshAuthToken, clearAuthSession, setAuthSessionFromLogin } = useAuthTokens();
-  const router = useRouter();
   const gql = useWooGraphQL();
 
   const customer = useState<Customer>('customer', () => ({ ...EMPTY_CUSTOMER }));
@@ -52,7 +51,6 @@ export const useAuth = () => {
   const orders = useState<Order[] | null>('orders', () => null);
   const downloads = useState<DownloadableItem[] | null>('downloads', () => null);
   const loginClients = useState<LoginClient[] | null>('loginClients', () => null);
-  const returnUrl = useState<string | null>('loginReturnUrl', () => null);
 
   const withPending = async <T>(action: () => Promise<T>): Promise<T> => {
     pendingOperations.value += 1;
@@ -113,7 +111,6 @@ export const useAuth = () => {
   };
 
   const resetAccountState = (): void => {
-    returnUrl.value = null;
     orders.value = null;
     downloads.value = null;
     customer.value = { ...EMPTY_CUSTOMER };
@@ -231,21 +228,6 @@ export const useAuth = () => {
     return { success: false, error: fallbackError };
   };
 
-  const navigateToLogin = (currentRoute?: string) => {
-    const route = currentRoute || (import.meta.client ? window.location.pathname + window.location.search : '');
-    if (route && route !== '/my-account') returnUrl.value = route;
-    return navigateTo('/my-account');
-  };
-
-  const handlePostLoginRedirect = () => {
-    if (returnUrl.value && returnUrl.value !== '/my-account') {
-      const destination = returnUrl.value;
-      returnUrl.value = null;
-      return navigateTo(destination);
-    }
-    return null;
-  };
-
   const loginUser = (credentials: CreateAccountInput): Promise<AuthResponse> =>
     withPending(async () => {
       const revision = sessionRevision.value;
@@ -254,10 +236,6 @@ export const useAuth = () => {
         if (revision !== sessionRevision.value) return { success: false, error: LOGIN_ERROR };
         const loggedIn = await applyLoginSession(login);
         if (!loggedIn) return { success: false, error: LOGIN_ERROR };
-        const redirect = handlePostLoginRedirect();
-        if (redirect && typeof redirect.then === 'function') {
-          void redirect.catch((error: unknown) => console.error('Login redirect failed:', error));
-        }
         return { success: true };
       } catch (error: unknown) {
         if (getErrorMessage(error)?.toLowerCase().includes('already logged in')) {
@@ -268,13 +246,7 @@ export const useAuth = () => {
               authStatus.value = AuthStatus.Authenticated;
               void refreshCart();
             }
-            if (viewer.value) {
-              const redirect = handlePostLoginRedirect();
-              if (redirect && typeof redirect.then === 'function') {
-                void redirect.catch((redirectError: unknown) => console.error('Login redirect failed:', redirectError));
-              }
-              return { success: true };
-            }
+            if (viewer.value) return { success: true };
           } catch {
             // Fall through to the normal login error.
           }
@@ -314,10 +286,6 @@ export const useAuth = () => {
       resetAccountState();
       authStatus.value = AuthStatus.Anonymous;
       updateCart(null);
-
-      // Navigate now — don't wait for refreshCart() first. refreshCart() can take 1-2s
-      // and applyCartSnapshot could restore viewer state if a stale cookie survived.
-      await router.push(router.currentRoute.value.path.replace(/\/$/, '') === '/my-account' ? '/my-account' : '/');
 
       // Fire-and-forget: get a fresh anonymous guest cart/session in the background.
       void refreshCart().catch(() => {});
@@ -416,7 +384,5 @@ export const useAuth = () => {
     getOrders,
     getDownloads,
     updateLoginClients,
-    navigateToLogin,
-    handlePostLoginRedirect,
   };
 };

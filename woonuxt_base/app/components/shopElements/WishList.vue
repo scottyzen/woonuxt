@@ -1,22 +1,23 @@
 <script setup lang="ts">
+defineProps<{ embedded?: boolean }>();
 const { theList } = useWishlist();
 </script>
 
 <template>
-  <div class="bg-white rounded-lg shadow min-h-56 w-full p-4 md:p-12 justify-center items-start">
-    <div class="container">
-      <div class="flex justify-between items-center mb-4">
+  <div :class="!embedded && 'min-h-56 w-full rounded-lg bg-white p-4 shadow md:p-12'">
+    <div :class="!embedded && 'container'">
+      <div class="mb-5 flex items-center justify-between gap-3">
         <h1 class="text-xl font-semibold text-gray-900">{{ $t('shop.wishlist') }}</h1>
-        <span class="text-gray-400">Items: {{ theList.length }}</span>
+        <span class="text-sm text-gray-600">Items: {{ theList.length }}</span>
       </div>
-      <client-only>
-        <ul v-if="theList.length" class="grid divide-y divide-gray-100">
-          <WishListItem v-for="product in theList" :key="product.databaseId" :product="product" />
-        </ul>
-        <div v-else class="flex text-center min-h-56 text-gray-500 items-center justify-center">
-          <p>{{ $t('shop.wishlistNoItems') }}</p>
-        </div>
-      </client-only>
+      <div :class="embedded && 'rounded-lg border border-gray-100 bg-white px-4 shadow-xs sm:px-6'">
+        <ClientOnly>
+          <ul v-if="theList.length" class="divide-y divide-gray-100">
+            <WishListItem v-for="product in theList" :key="product.databaseId" :product="product" />
+          </ul>
+          <p v-else class="grid min-h-40 place-items-center text-center text-sm text-gray-600">{{ $t('shop.wishlistNoItems') }}</p>
+        </ClientOnly>
+      </div>
     </div>
   </div>
 </template>

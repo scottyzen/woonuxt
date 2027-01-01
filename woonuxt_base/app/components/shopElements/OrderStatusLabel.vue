@@ -2,34 +2,35 @@
 import type { Order } from '#types/gql';
 
 const props = defineProps<{ order: Order }>();
-
-const readableStatus = computed(() => props.order?.status?.replaceAll('_', ' ') || '');
+const readableStatus = computed(() => props.order.status?.toLowerCase().replaceAll('_', ' ') || '');
 </script>
 
 <template>
-  <span :class="`order-${order?.status}`" class="order-status">{{ readableStatus }}</span>
+  <span :class="`order-${order.status}`" class="wn-badge order-status">{{ readableStatus }}</span>
 </template>
 
 <style scoped>
 @reference "#tailwind";
 
 .order-status {
-  @apply border rounded-md font-semibold bg-gray-100    text-xs leading-none p-1.5 inline-block;
+  @apply bg-gray-50 text-gray-700 first-letter:uppercase;
 }
 
 .order-COMPLETED {
-  @apply bg-green-50  border-green-100  text-green-600;
+  @apply bg-green-50 text-green-800;
 }
 
-.order-CANCELLED {
-  @apply bg-red-50  border-red-100  text-red-600;
+.order-CANCELLED,
+.order-FAILED {
+  @apply bg-red-50 text-red-700;
 }
 
-.order-PENDING {
-  @apply bg-yellow-50  border-yellow-100  text-yellow-600;
+.order-PENDING,
+.order-ON_HOLD {
+  @apply bg-amber-50 text-amber-800;
 }
 
 .order-PROCESSING {
-  @apply bg-blue-50  border-blue-100  text-blue-600;
+  @apply bg-blue-50 text-blue-800;
 }
 </style>

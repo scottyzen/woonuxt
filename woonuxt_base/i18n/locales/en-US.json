@@ -82,6 +82,7 @@
     "personalInfo": "Personal Information",
     "updating": "Updating",
     "updateDetails": "Update Details",
+    "saveAddresses": "Save both addresses",
     "updateSuccess": "Updated successfully",
     "failed": "Failed to update"
   },

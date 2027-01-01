@@ -29,8 +29,8 @@ const moveToWishList = () => {
 </script>
 
 <template>
-  <SwipeCard :disabled="isOptimisticItem" @remove="removeItem">
-    <div v-if="productType" class="flex items-center gap-3 group">
+  <SwipeCard class="@container" :disabled="isOptimisticItem" @remove="removeItem">
+    <div v-if="productType" class="flex items-center gap-3 group @max-[18rem]:flex-wrap">
       <NuxtLink :to="productSlug" class="size-16 shrink-0 overflow-hidden rounded-md skeleton">
         <NuxtPicture
           width="64"
@@ -53,7 +53,7 @@ const moveToWishList = () => {
         </div>
         <ProductPrice class="mt-1 text-xs" :sale-price="productType.salePrice" :regular-price="productType.regularPrice" />
       </div>
-      <div class="inline-flex gap-2 flex-col items-end">
+      <div class="inline-flex gap-2 flex-col items-end @max-[18rem]:w-full @max-[18rem]:flex-row @max-[18rem]:items-center @max-[18rem]:justify-between">
         <QuantityInput :item />
         <div class="text-xs text-gray-400 group-hover:text-gray-700 flex leading-none items-center">
           <button

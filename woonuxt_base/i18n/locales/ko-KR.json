@@ -82,6 +82,7 @@
     "personalInfo": "개인 정보",
     "updating": "업데이트 중",
     "updateDetails": "정보 업데이트",
+    "saveAddresses": "두 주소 모두 저장",
     "updateSuccess": "성공적으로 업데이트되었습니다",
     "failed": "업데이트에 실패했습니다"
   },

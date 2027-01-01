@@ -81,6 +81,7 @@
     "personalInfo": "Información personal",
     "updating": "Actualizando",
     "updateDetails": "Actualizar detalles",
+    "saveAddresses": "Guardar ambas direcciones",
     "updateSuccess": "Actualizado con éxito",
     "failed": "Error al actualizar"
   },

@@ -6,6 +6,7 @@ const { query, params, name } = useRoute();
 const { formatDate, getErrorMessage } = useHelpers();
 const { t } = useI18n();
 const { cart, emptyCart, refreshCart } = useCart();
+const { viewer } = useAuth();
 const gql = useWooGraphQL();
 
 const order = ref<Order | null>(null);
@@ -20,6 +21,12 @@ const orderIsNotCompleted = computed<boolean>(() => order.value?.status !== Orde
 const hasDiscount = computed<boolean>(() => !!Number.parseFloat(order.value?.rawDiscountTotal || '0'));
 const downloadableItems = computed(() => order.value?.downloadableItems?.nodes || []);
 const hasClearedCart = ref<boolean>(false);
+
+watch(viewer, (user) => {
+  if (user) return;
+  order.value = null;
+  return navigateTo('/my-account', { replace: true });
+});
 
 const readStoredOrderFallback = (): Order | null => {
   if (!import.meta.client) return null;
