@@ -10,9 +10,7 @@ onMounted(() => {
 
 // Prerendered pages cannot know the shopper's session until the client starts.
 const restoring = computed(() => !mounted.value || authStatus.value === AuthStatus.Loading);
-const linkTitle = computed(() =>
-  restoring.value || authStatus.value === AuthStatus.Error ? t('account.myAccount') : viewer.value?.username || 'Sign In',
-);
+const linkTitle = computed(() => (restoring.value || authStatus.value === AuthStatus.Error ? t('account.myAccount') : viewer.value?.username || 'Sign In'));
 const accountLink = useTemplateRef('accountLink');
 const menuDismissed = ref(false);
 
