@@ -214,14 +214,18 @@ export const useAuth = () => {
     assign: (nodes: T[]) => void,
     fallbackError: string,
   ): Promise<ApiResponse<T[]>> => {
+    const revision = sessionRevision.value;
     try {
       await refreshAuthToken();
+      if (revision !== sessionRevision.value) return { success: false };
       const nodes = await query();
+      if (revision !== sessionRevision.value) return { success: false };
       if (nodes) {
         assign(nodes);
         return { success: true, data: nodes };
       }
     } catch (error) {
+      if (revision !== sessionRevision.value) return { success: false };
       getErrorMessage(error);
     }
     if (import.meta.client) toast.error(fallbackError);
@@ -238,22 +242,21 @@ export const useAuth = () => {
         if (!loggedIn) return { success: false, error: LOGIN_ERROR };
         return { success: true };
       } catch (error: unknown) {
-        if (getErrorMessage(error)?.toLowerCase().includes('already logged in')) {
-          try {
-            const { viewer: authenticatedViewer } = await withAuthTimeout(gql.getViewer());
-            if (authenticatedViewer) {
-              updateViewer(authenticatedViewer);
-              authStatus.value = AuthStatus.Authenticated;
-              void refreshCart();
-            }
-            if (viewer.value) return { success: true };
-          } catch {
-            // Fall through to the normal login error.
-          }
-        }
         return authError(error, LOGIN_ERROR);
       }
     });
+
+  const reauthenticateAfterPasswordChange = async (credentials: CreateAccountInput): Promise<AuthResponse> => {
+    const account = viewer.value;
+    // Some stores keep the session active and reject a second login.
+    if (authStatus.value === AuthStatus.Authenticated && account?.id && account.username === credentials.username) {
+      const revision = sessionRevision.value;
+      const current = await withAuthTimeout(gql.getViewer()).catch(() => null);
+      if (revision !== sessionRevision.value || (current?.viewer && current.viewer.id !== account.id)) return { success: false, error: LOGIN_ERROR };
+      if (current?.viewer) return { success: true };
+    }
+    return loginUser(credentials);
+  };
 
   const loginWithProvider = (state: string, code: string, provider: LoginProviderEnum): Promise<AuthResponse> =>
     withPending(async () => {
@@ -372,6 +375,7 @@ export const useAuth = () => {
     downloads,
     avatar,
     loginUser,
+    reauthenticateAfterPasswordChange,
     initializeAuth,
     loginClients,
     loginWithProvider,

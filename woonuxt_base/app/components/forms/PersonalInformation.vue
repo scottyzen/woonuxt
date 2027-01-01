@@ -48,6 +48,7 @@
             name="email"
             autocomplete="email"
             type="email"
+            required
             inputmode="email"
             autocapitalize="none" />
         </div>

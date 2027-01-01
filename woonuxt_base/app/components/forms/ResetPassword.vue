@@ -4,7 +4,7 @@ import { toast } from 'vue-sonner';
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
-const { viewer, resetPasswordWithKey, loginUser } = useAuth();
+const { viewer, resetPasswordWithKey, reauthenticateAfterPasswordChange } = useAuth();
 
 const password = ref('');
 const confirmPassword = ref('');
@@ -43,7 +43,7 @@ const handlePasswordReset = async () => {
     }
 
     if (viewer.value) {
-      const loginResult = await loginUser({ username: userInfo.login, password: userInfo.password });
+      const loginResult = await reauthenticateAfterPasswordChange({ username: userInfo.login, password: userInfo.password });
       if (!loginResult.success) {
         throw new Error(loginResult.error);
       }

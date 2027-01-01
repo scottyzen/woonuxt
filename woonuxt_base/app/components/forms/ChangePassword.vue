@@ -63,7 +63,7 @@
 <script setup lang="ts">
 import { toast } from 'vue-sonner';
 
-const { viewer, loginUser } = useAuth();
+const { viewer, reauthenticateAfterPasswordChange } = useAuth();
 const { t } = useI18n();
 const gql = useWooGraphQL();
 const { getNoticeMessage } = useHelpers();
@@ -80,19 +80,22 @@ const updatePassword = async () => {
     return;
   }
 
-  if (!viewer.value?.id || !viewer.value?.username) {
+  const { id, username } = viewer.value ?? {};
+  if (!id || !username) {
     showError(t('error.general'));
     return;
   }
 
   try {
     loading.value = true;
-    const { updateCustomer } = await gql.UpdateCustomer({ input: { id: viewer.value.id, password: password.value.new } });
+    const newPassword = password.value.new;
+    const { updateCustomer } = await gql.UpdateCustomer({ input: { id, password: newPassword } });
+    if (viewer.value?.id !== id) return;
     if (!updateCustomer) {
       showError(t('account.failed'));
       return;
     }
-    const { success, error } = await loginUser({ username: viewer.value.username, password: password.value.new });
+    const { success, error } = await reauthenticateAfterPasswordChange({ username, password: newPassword });
     if (success) {
       password.value = { new: '', confirm: '' };
       dismissError();
