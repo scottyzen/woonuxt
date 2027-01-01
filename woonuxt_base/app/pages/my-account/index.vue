@@ -4,10 +4,11 @@ import { AuthStatus } from '../../composables/useAuth';
 const { viewer, avatar, authStatus, initializeAuth, loginClients } = useAuth();
 const { refreshCart } = useCart();
 const route = useRoute();
+const mounted = ref(false);
 
 const activeTab = computed(() => route.query.tab || 'personal-info');
 const returnToCheckout = computed(() => authStatus.value === AuthStatus.Authenticated && route.query.redirect === 'checkout');
-const showLoader = computed(() => authStatus.value === AuthStatus.Loading || returnToCheckout.value);
+const showLoader = computed(() => !mounted.value || authStatus.value === AuthStatus.Loading || returnToCheckout.value);
 const displayName = computed(() => [viewer.value?.firstName, viewer.value?.lastName].filter(Boolean).join(' ').trim() || viewer.value?.username || '');
 const initials = computed(() =>
   [viewer.value?.firstName, viewer.value?.lastName]
@@ -23,6 +24,7 @@ watchEffect(() => {
 });
 
 onMounted(() => {
+  mounted.value = true;
   if (authStatus.value === AuthStatus.Loading) void initializeAuth();
   if (!loginClients.value) void refreshCart();
 });
