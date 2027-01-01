@@ -142,8 +142,8 @@
     height: 0.375rem;
     border-radius: 50%;
     position: absolute;
-    top: 0.1875rem;
-    left: 0.1875rem;
+    inset: 0;
+    margin: auto;
     background: #fff;
     transform: scale(0);
   }
