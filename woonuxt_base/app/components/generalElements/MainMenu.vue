@@ -1,8 +1,3 @@
-<script setup lang="ts">
-const { navigateToLogin } = useAuth();
-const route = useRoute();
-</script>
-
 <template>
   <nav>
     <NuxtLink to="/">{{ $t('general.home') }}</NuxtLink>
@@ -10,6 +5,6 @@ const route = useRoute();
     <NuxtLink to="/categories">{{ $t('shop.category', 2) }}</NuxtLink>
     <NuxtLink to="/contact">{{ $t('general.contact') }}</NuxtLink>
     <NuxtLink class="lg:hidden" to="/wishlist" :prefetch="false">Wishlist</NuxtLink>
-    <NuxtLink class="lg:hidden" to="/my-account" :prefetch="false" @click="navigateToLogin(route.fullPath)">My Account</NuxtLink>
+    <NuxtLink class="lg:hidden" to="/my-account" :prefetch="false">My Account</NuxtLink>
   </nav>
 </template>

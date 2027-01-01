@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
+
 const { cart, isUpdatingCoupon, applyCoupon, removeCoupon } = useCart();
 const couponCode = ref<string>('');
-const errorMessage = ref<string>('');
+onBeforeUnmount(() => toast.dismiss('coupon-error'));
 
 async function submitCoupon(): Promise<void> {
   const response = await applyCoupon(couponCode.value);
   if (!response.success && response.error) {
-    errorMessage.value = response.error;
+    toast.error(response.error, { id: 'coupon-error', duration: Infinity });
   } else {
+    toast.dismiss('coupon-error');
     couponCode.value = '';
-    errorMessage.value = '';
   }
 }
 </script>
@@ -29,9 +31,6 @@ async function submitCoupon(): Promise<void> {
         {{ $t('general.apply') }}
       </Button>
     </form>
-    <Transition name="scale-y" mode="out-in">
-      <div v-if="errorMessage" class="mt-2 text-xs text-red-600">{{ errorMessage }}</div>
-    </Transition>
     <Transition name="scale-y" mode="out-in">
       <div v-if="cart && cart.appliedCoupons" class="text-xs font-semibold uppercase flex flex-wrap gap-2">
         <div v-for="(coupon, index) in cart.appliedCoupons" :key="coupon?.code || index" class="flex flex-wrap mt-2 flex-2">

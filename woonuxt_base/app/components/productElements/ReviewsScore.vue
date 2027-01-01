@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
+
+const { t } = useI18n();
+const { getNoticeMessage } = useHelpers();
 const { viewer } = useAuth();
 const gql = useWooGraphQL();
 
@@ -45,16 +49,7 @@ const needsAuthorNameInput = computed(() => !viewerName.value);
 const needsAuthorEmailInput = computed(() => !viewerEmail.value);
 const authorName = computed(() => viewerName.value || authorNameInput.value);
 const authorEmail = computed(() => viewerEmail.value || authorEmailInput.value);
-const errorMessage = ref('');
-const successMessage = ref('');
 const isPending = ref(false);
-let successTimer: ReturnType<typeof setTimeout> | null = null;
-let errorTimer: ReturnType<typeof setTimeout> | null = null;
-
-onUnmounted(() => {
-  if (successTimer) clearTimeout(successTimer);
-  if (errorTimer) clearTimeout(errorTimer);
-});
 
 function setHovered(i: number) {
   hovered.value = i;
@@ -75,17 +70,15 @@ async function addComment() {
   try {
     if (!rating.value) return;
     isPending.value = true;
-    await gql.WriteReview({ ...variables, rating: rating.value });
-    successMessage.value = 'Your review is awaiting approval';
-    successTimer = setTimeout(() => {
-      successMessage.value = '';
-      show.value = false;
-    }, 4000);
-  } catch (error: any) {
-    errorMessage.value = error?.gqlErrors?.[0].message;
-    errorTimer = setTimeout(() => {
-      errorMessage.value = '';
-    }, 5000);
+    const { writeReview } = await gql.WriteReview({ ...variables, rating: rating.value });
+    if (!writeReview) {
+      toast.error(t('error.general'));
+      return;
+    }
+    show.value = false;
+    toast.success(t('shop.reviewPending'));
+  } catch (error) {
+    toast.error(getNoticeMessage(error, t('error.general')));
   } finally {
     isPending.value = false;
   }
@@ -155,12 +148,6 @@ async function addComment() {
                 pattern="[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,4}$"
                 required />
             </div>
-            <Transition name="scale-y" mode="out-in">
-              <div v-if="errorMessage" class="my-4 text-sm text-red-500">{{ errorMessage }}</div>
-            </Transition>
-            <Transition name="scale-y" mode="out-in">
-              <div v-if="successMessage" class="my-4 text-sm text-green-500">{{ successMessage }}</div>
-            </Transition>
             <div class="w-full col-span-full text-center mt-3">
               <Button :loading="isPending" type="submit" variant="primary" class="w-full">
                 {{ $t('shop.submit') }}

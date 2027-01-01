@@ -32,7 +32,9 @@ export function useCheckout() {
   });
 
   const isProcessingOrder = useState<boolean>('isProcessingOrder', () => false);
-  const checkoutError = ref<string | null>(null);
+  // Shared so errors set by payment gateway plugins reach the checkout page.
+  const checkoutError = useState<string | null>('checkoutError', () => null);
+  const { getNoticeMessage } = useHelpers();
 
   // Helper function to build checkout payload
   const buildCheckoutPayload = (isPaid = false): CheckoutInput => {
@@ -131,7 +133,7 @@ export function useCheckout() {
   // Helper function to finalize checkout
   const finalizeCheckout = (checkout: CheckoutOrder | null | undefined): void => {
     if (checkout?.result !== 'success' && !checkout?.order?.databaseId) {
-      checkoutError.value = 'There was an error processing your order. Please try again.';
+      checkoutError.value = nuxtApp.$i18n.t('error.general');
     }
   };
 
@@ -243,7 +245,9 @@ export function useCheckout() {
       return checkout;
     } catch (error: unknown) {
       console.error('Checkout error:', error);
-      checkoutError.value = error instanceof Error && error.message ? error.message : 'An error occurred during checkout. Please try again.';
+      // A raw GraphQL error message includes the whole request (possibly a password), so show only the server's notice.
+      const isOwnError = error instanceof Error && !('gqlErrors' in error || 'response' in error);
+      checkoutError.value = isOwnError ? error.message : getNoticeMessage(error, nuxtApp.$i18n.t('error.general'));
       return null;
     } finally {
       isProcessingOrder.value = false;

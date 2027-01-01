@@ -1,36 +1,36 @@
 <script setup lang="ts">
+import { useSessionStorage } from '@vueuse/core';
+import { toast } from 'vue-sonner';
 import { LoginProviderEnum } from '#gql/default';
 import type { LoginClient } from '#types/gql';
-const { loginClients, loginWithProvider, handlePostLoginRedirect } = useAuth();
+const { t } = useI18n();
+const { loginClients, loginWithProvider } = useAuth();
 
 const route = useRoute();
 const router = useRouter();
 const { storeSettings } = useAppConfig();
-const providerError = ref('');
+const showError = (message: string) => toast.error(message, { id: 'login-error', duration: Infinity });
+// A provider sign-in leaves the site, so keep the checkout intent for this tab only.
+const checkoutLogin = useSessionStorage('woonuxt:checkoutLogin', false);
 
 const { provider, code, state } = route.query;
 const selectedProvider = Object.values(LoginProviderEnum).find((value) => typeof provider === 'string' && value === provider.toUpperCase());
 if (typeof code === 'string' && typeof state === 'string' && provider) {
   if (!selectedProvider) {
-    providerError.value = 'Unsupported login provider.';
+    onMounted(() => showError(t('error.general')));
   } else {
-    loginWithProvider(state, code, selectedProvider)
-      .then(async ({ success, error }) => {
-        if (!success) {
-          providerError.value = error ?? 'There was an error logging in. Please try again.';
-          return;
-        }
-
-        try {
-          await router.replace({ query: {} });
-          await handlePostLoginRedirect();
-        } catch (error: unknown) {
-          providerError.value = error instanceof Error ? error.message : 'Login redirect failed. Please continue from your account.';
-        }
-      })
-      .catch((error) => {
-        providerError.value = error instanceof Error ? error.message : 'There was an error logging in. Please try again.';
-      });
+    onMounted(async () => {
+      try {
+        const redirect = checkoutLogin.value ? 'checkout' : undefined;
+        checkoutLogin.value = false;
+        await router.replace({ query: { redirect } });
+        const { success, error } = await loginWithProvider(state, code, selectedProvider);
+        if (success) toast.success(t('account.loginSuccess'));
+        else showError(error || t('error.general'));
+      } catch (error) {
+        showError(error instanceof Error ? error.message : t('error.general'));
+      }
+    });
   }
 }
 
@@ -54,9 +54,8 @@ const labelFallback = (provider?: LoginProviderEnum | null) => {
 </script>
 
 <template>
-  <div v-if="socialLoginProviders?.length || providerError">
+  <div v-if="socialLoginProviders?.length">
     <div
-      v-if="socialLoginProviders?.length"
       class="gap-4"
       :class="
         socialLoginsDisplay === 'buttons' ? 'grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] justify-center' : ' flex gap-4 flex-wrap justify-center'
@@ -65,7 +64,8 @@ const labelFallback = (provider?: LoginProviderEnum | null) => {
         <NuxtLink
           v-if="loginClient && loginClient?.authorizationUrl"
           :to="loginClient?.authorizationUrl"
-          class="flex items-center justify-center gap-3 p-3 bg-white text-gray-700 rounded-lg shadow-xs hover:shadow transition duration-100 ease-in-out">
+          class="flex items-center justify-center gap-3 p-3 bg-white text-gray-700 rounded-lg shadow-xs hover:shadow transition duration-100 ease-in-out"
+          @click="checkoutLogin = route.query.redirect === 'checkout'">
           <Icon v-if="loginClient.provider" :name="providerIcons[loginClient.provider as keyof typeof providerIcons]" size="20" />
           <icon v-else name="ion:log-in" size="20" />
           <span v-if="socialLoginsDisplay === 'buttons'">{{ loginClient.name || labelFallback(loginClient.provider) }}</span>
@@ -74,11 +74,10 @@ const labelFallback = (provider?: LoginProviderEnum | null) => {
     </div>
 
     <!-- or continue with email -->
-    <div v-if="socialLoginProviders?.length" class="flex items-center justify-center gap-4 mt-8 leading-none">
+    <div class="flex items-center justify-center gap-4 mt-8 leading-none">
       <div class="border-b border-gray-300 w-1/3 flex-1"></div>
       <div class="text-gray-400">{{ $t('account.orContinueWithEmail') }}</div>
       <div class="border-b border-gray-300 w-1/3 flex-1"></div>
     </div>
-    <p v-if="providerError" class="mt-4 text-sm text-red-600" role="alert">{{ providerError }}</p>
   </div>
 </template>

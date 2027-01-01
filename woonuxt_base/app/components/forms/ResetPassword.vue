@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
+
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
-const { viewer, resetPasswordWithKey, loginUser } = useAuth();
+const { viewer, resetPasswordWithKey, reauthenticateAfterPasswordChange } = useAuth();
 
 const password = ref('');
 const confirmPassword = ref('');
-const errorMessage = ref('');
 const isPending = ref(false);
 const isInvalidLink = ref(false);
+onBeforeUnmount(() => toast.dismiss('reset-password-error'));
 
 if (!route.query.key && !route.query.login) {
   router.push('/my-account?action=forgotPassword');
@@ -16,7 +18,6 @@ if (!route.query.key && !route.query.login) {
 
 const handlePasswordReset = async () => {
   try {
-    errorMessage.value = '';
     isInvalidLink.value = false;
     isPending.value = true;
 
@@ -42,15 +43,19 @@ const handlePasswordReset = async () => {
     }
 
     if (viewer.value) {
-      const loginResult = await loginUser({ username: userInfo.login, password: userInfo.password });
+      const loginResult = await reauthenticateAfterPasswordChange({ username: userInfo.login, password: userInfo.password });
       if (!loginResult.success) {
         throw new Error(loginResult.error);
       }
     }
 
+    toast.success(t('account.updateSuccess'));
     router.push('/my-account');
   } catch (error: unknown) {
-    errorMessage.value = error instanceof Error ? error.message : t('error.general');
+    const message = error instanceof Error ? error.message : t('error.general');
+    const requestNewLink = { label: t('account.requestNewLink'), onClick: () => void router.push('/my-account?action=forgotPassword') };
+    // `action` is always passed because reusing a toast id keeps any option that is left out.
+    toast.error(message, { id: 'reset-password-error', duration: Infinity, action: isInvalidLink.value ? requestNewLink : undefined });
   } finally {
     isPending.value = false;
   }
@@ -62,51 +67,36 @@ useHead({
 </script>
 
 <template>
-  <div class="max-w-lg mx-auto my-16 lg:my-24">
+  <div class="mx-auto my-10 max-w-md sm:my-16">
     <div class="flex flex-col items-center">
       <Logo class="mb-6 scale-125" />
-      <h1 class="text-xl font-semibold lg:text-3xl">{{ $t('account.resetPassword') }}</h1>
+      <h1 class="text-2xl font-semibold">{{ $t('account.resetPassword') }}</h1>
     </div>
 
-    <form class="mt-6 flex flex-col" @submit.prevent="handlePasswordReset">
-      <label for="password" class="mb-4">
-        {{ $t('account.newPassword') }} <span class="text-red-500">*</span><br />
-        <PasswordInput
-          id="password"
-          v-model="password"
-          name="new-password"
-          class-name=" border rounded-lg w-full p-3 px-4 bg-white"
-          placeholder="New Password"
-          :required="true" />
-      </label>
+    <form class="mt-6 grid gap-4" @submit.prevent="handlePasswordReset">
+      <div>
+        <label for="password"> {{ $t('account.newPassword') }} <span class="text-red-500">*</span></label>
+        <PasswordInput id="password" v-model="password" name="new-password" class="mt-1" :placeholder="$t('account.newPassword')" :required="true" />
+      </div>
 
-      <label for="confirmPassword" class="mb-4">
-        {{ $t('account.confirmNewPassword') }} <span class="text-red-500">*</span><br />
+      <div>
+        <label for="confirmPassword"> {{ $t('account.confirmNewPassword') }} <span class="text-red-500">*</span></label>
         <PasswordInput
           id="confirmPassword"
           v-model="confirmPassword"
           name="confirm-password"
-          class-name="border rounded-lg w-full p-3 px-4 bg-white"
-          placeholder="Confirm Password"
+          class="mt-1"
+          :placeholder="$t('account.confirmNewPassword')"
           :required="true" />
-      </label>
+      </div>
 
-      <Transition name="scale-y" mode="out-in">
-        <div v-if="errorMessage" class="text-sm mb-4">
-          <span class="text-red-500" v-html="errorMessage"></span>
-          <NuxtLink v-if="isInvalidLink" class="underline cursor-pointer pl-1" to="/my-account?action=forgotPassword">{{
-            $t('account.requestNewLink')
-          }}</NuxtLink>
-        </div>
-      </Transition>
-
-      <Button :loading="isPending" type="submit" class="mt-4">
+      <Button :loading="isPending" type="submit" class="py-3">
         {{ $t('account.resetPassword') }}
       </Button>
     </form>
 
-    <div class="my-8 text-center cursor-pointer">
-      <NuxtLink to="/my-account">{{ $t('account.backToLogin') }}</NuxtLink>
+    <div class="mt-4 text-center">
+      <NuxtLink to="/my-account" class="inline-block py-2 text-sm font-medium text-primary-dark hover:underline">{{ $t('account.backToLogin') }}</NuxtLink>
     </div>
   </div>
 </template>
@@ -114,11 +104,7 @@ useHead({
 <style scoped>
 @reference "#tailwind";
 
-input {
-  @apply border rounded-lg mb-4 w-full p-3 px-4 bg-white border-gray-300;
-}
-
-form button {
-  @apply rounded-lg font-bold bg-gray-800  text-white  py-3 px-8 hover:bg-gray-900  mb-4 w-full;
+label {
+  @apply block text-sm font-medium text-gray-700;
 }
 </style>

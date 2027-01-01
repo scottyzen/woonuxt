@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner';
 import type { PaymentGateway } from '#types/gql';
 
 const route = useRoute();
@@ -6,7 +7,7 @@ const route = useRoute();
 const { t } = useI18n();
 const { query } = route;
 const { cart, paymentGateways, isBillingAddressEnabled, isCartMutating, refreshCart } = useCart();
-const { customer, viewer, navigateToLogin } = useAuth();
+const { customer, viewer } = useAuth();
 const { orderInput, isProcessingOrder, processCheckout, checkoutError, resolvePaymentMethodId } = useCheckout();
 const { setActiveGateway, isActiveGatewayReady, processActiveGatewayPayment, getActiveGatewayDisabledMessage, resetActiveGateway } = usePaymentGateways();
 
@@ -131,9 +132,15 @@ watch(
 );
 
 const handleGatewaySelect = (gateway: PaymentGateway): void => {
+  toast.dismiss('checkout-error');
   orderInput.value.paymentMethod = gateway;
   void setActiveGateway(gateway);
 };
+
+watch(checkoutError, (message) => {
+  if (message) toast.error(message, { id: 'checkout-error', duration: Infinity });
+});
+onBeforeUnmount(() => toast.dismiss('checkout-error'));
 
 const payNow = async () => {
   if (isCheckoutDisabled.value) return;
@@ -149,12 +156,12 @@ const payNow = async () => {
     }
     const paymentResult = await processActiveGatewayPayment();
     if (!paymentResult.success) {
-      throw new Error(paymentResult.error || 'Payment processing failed. Please try again.');
+      throw new Error(paymentResult.error || t('error.general'));
     }
     await processCheckout(paymentResult.isPaid);
   } catch (error) {
     console.error('Checkout error:', error);
-    checkoutError.value = error instanceof Error ? error.message : 'An unexpected error occurred during checkout';
+    checkoutError.value = error instanceof Error ? error.message : t('error.general');
   } finally {
     isSubmitting.value = false;
   }
@@ -207,9 +214,9 @@ useSeoMeta({
 
           <div v-if="!viewer" class="checkout-section">
             <h1 class="text-2xl font-semibold leading-none text-gray-900">Guest checkout</h1>
-            <div class="flex justify-between items-center gap-4 mt-2" @click="navigateToLogin(route.fullPath)">
+            <div class="flex justify-between items-center gap-4 mt-2">
               <p class="text-sm text-gray-600">Use guest checkout, or sign in to use your saved details.</p>
-              <Button type="button" class="ml-auto" size="sm" variant="outline"> Sign in </Button>
+              <Button to="/my-account?redirect=checkout" class="ml-auto" size="sm" variant="outline"> Sign in </Button>
             </div>
           </div>
 
@@ -332,7 +339,6 @@ useSeoMeta({
         </div>
 
         <OrderSummary>
-          <p v-if="checkoutError" role="alert" class="text-red-500 text-sm mt-2">{{ checkoutError }}</p>
           <Button :loading="isSubmitting || isProcessingOrder" :disabled="isCheckoutDisabled" size="lg" type="submit" class="mt-4 w-full">
             {{ buttonText }}
           </Button>

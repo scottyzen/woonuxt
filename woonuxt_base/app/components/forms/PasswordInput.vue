@@ -50,6 +50,7 @@ const handleInputChanged = (e: Event) => {
 @reference "#tailwind";
 
 input {
-  @apply w-full rounded-lg border border-gray-300 bg-white p-3 px-4 text-base leading-6 text-gray-900 outline-hidden;
+  @apply w-full rounded-lg border border-gray-300 bg-white py-3 pl-4 pr-12 text-base leading-6 text-gray-900 outline-hidden;
+  @apply focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30;
 }
 </style>
