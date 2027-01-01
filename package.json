@@ -36,8 +36,8 @@
   },
   "devDependencies": {
     "@graphql-codegen/add": "^8.0.0",
-    "@graphql-codegen/cli": "^8.0.0",
-    "@graphql-codegen/typescript": "7.0.2",
+    "@graphql-codegen/cli": "^8.0.1",
+    "@graphql-codegen/typescript": "7.0.3",
     "@graphql-codegen/typescript-graphql-request": "^8.0.2",
     "@graphql-codegen/typescript-operations": "7.0.5",
     "@iconify-json/ion": "^1.2.8",
@@ -53,6 +53,6 @@
     "prettier": "^3.10.3",
     "typescript": "6.0.3",
     "vue-i18n": "11.5.3",
-    "vue-tsc": "^3.4.4"
+    "vue-tsc": "^3.4.5"
   }
 }
